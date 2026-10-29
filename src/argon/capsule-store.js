@@ -27,8 +27,8 @@ function getCapsuleDir() {
   return dir;
 }
 
-const MAX_CAPSULES_PER_CONVO = 150;
-const MAX_GLOBAL_CAPSULES = 300;
+const MAX_CAPSULES_PER_CONVO = 1000;
+const MAX_GLOBAL_CAPSULES = 2000;
 
 function setActiveConversation(conversationId) {
   if (!conversationId || typeof conversationId !== 'string') return;

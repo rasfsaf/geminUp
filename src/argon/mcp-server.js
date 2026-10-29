@@ -7,6 +7,7 @@
  */
 
 const readline = require('readline');
+const crypto = require('crypto');
 const {
   getCapsule,
   listCapsules,
@@ -139,11 +140,22 @@ function handleRequest(req) {
           isError: true,
         });
       }
+
+      // Security & Integrity check: protect against altered or stale capsule hashes
+      let integrityWarning = '';
+      if (typeof capsuleId === 'string' && capsuleId.startsWith('jigit-') && !capsuleId.startsWith('jigit-img-')) {
+        const expectedHash = capsuleId.replace(/^jigit-/, '');
+        const computedHash = crypto.createHash('sha256').update(String(data.content || '')).digest('hex').slice(0, expectedHash.length);
+        if (expectedHash && computedHash !== expectedHash) {
+          integrityWarning = `\n[JIGIT Integrity Warning: Capsule hash mismatch! The stored content has changed since creation. Expected ${expectedHash}, got ${computedHash}]\n`;
+        }
+      }
+
       return sendResponse(id, {
         content: [
           {
             type: 'text',
-            text: `=== Restored Capsule: ${data.id} (${data.category || 'General'}, ${data.length} bytes, chat: ${data.conversationId || 'global'}) ===\n${data.content}`,
+            text: `=== Restored Capsule: ${data.id} (${data.category || 'General'}, ${data.length} bytes, chat: ${data.conversationId || 'global'}) ===${integrityWarning}\n${data.content}`,
           },
         ],
       });

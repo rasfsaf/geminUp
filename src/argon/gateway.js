@@ -44,9 +44,10 @@ CORE ENVIRONMENT AWARENESS:
 3. Proactive Execution:
    - When asked to inspect, debug, or write code, call 'read_file', 'edit_file', or 'write_file'.
    - When asked to check git status, test scripts, or run background processes, call 'run_command'.
-4. JIGIT Context Compression & Memory Restoration:
-   - When historical turns, long logs, or huge files are compressed by the JIGIT engine, they appear as \`[JIGIT Engine: ... capsule=jigit-xxxxx]\`.
-   - If you need full, untruncated original content, invoke the 'jigit-memory' MCP tool: \`jigit_restore_capsule\` with \`capsule_id\`.
+4. JIGIT 2-Turn Context Architecture & Memory Restoration:
+   - Recent 2 turns remain 100% pristine.
+   - Older turns, long outputs, and historical agent responses are archived as \`[JIGIT Capsule: <desc> (<bytes> B; capsule=jigit-xxxxx). Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={'capsule_id': 'jigit-xxxxx'})]\`.
+   - If you need full, untruncated original content, invoke: call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={'capsule_id': 'jigit-xxxxx'}).
 5. Tool Calling Syntax:
    Whenever an action is needed, output a \`\`\`tool_call block immediately so the IDE runtime executes it without delay.`;
 
@@ -436,7 +437,7 @@ try {
   // Ignore watcher setup error
 }
 
-function optimizeConversationTurns(turnsList, maxTurnToolResultChars = 1200, keepFullRecentTurns = 10, maxTotalPromptTurns = 16) {
+function optimizeConversationTurns(turnsList, maxTurnToolResultChars = 1200, keepFullRecentTurns = 2, maxTotalPromptTurns = 16) {
   const runner = jigitEngine.runJigitPipeline || runJigitPipeline;
   return runner(turnsList, {
     keepRecentTurns: keepFullRecentTurns,
@@ -623,7 +624,7 @@ function formatCloudCodeContentsToPrompt(contents, systemInstruction) {
     if (sysTexts.length) parts.push(`# Instructions\n${sysTexts.join('\n')}`);
   }
   if (Array.isArray(contents)) {
-    const optimized = optimizeConversationTurns(contents, 1200, 4, 8);
+    const optimized = optimizeConversationTurns(contents, 1200, 2, 8);
     for (const turn of optimized) {
       const hasFunctionResponse = Array.isArray(turn.parts) && turn.parts.some((p) => p && p.functionResponse);
       const role = String(turn.role || 'user').toUpperCase();
@@ -688,7 +689,7 @@ function extractPromptFromAnyPayload(bodyJson) {
 
   // 4. Extract Contents / Turns with sliding window context optimization
   const rawTurnsList = Array.isArray(contents) ? contents : (contents && typeof contents === 'object' ? [contents] : (Array.isArray(turns) ? turns : null));
-  const turnsList = optimizeConversationTurns(rawTurnsList, 1200, 4, 8);
+  const turnsList = optimizeConversationTurns(rawTurnsList, 1200, 2, 8);
   if (turnsList) {
     for (const turn of turnsList) {
       if (!turn) continue;

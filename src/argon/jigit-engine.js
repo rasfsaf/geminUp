@@ -1,16 +1,30 @@
 /**
  * JIGIT Engine - High-Precision Context Compression & Boundary Pipeline for Antigravity & Gemini
- * Automatically compacts historical turns, tool outputs, terminal logs, and historical images.
- * Keeps initial turn (intent) and recent turns pristine while maintaining valid Gemini schema.
+ * Implements strict 2-Turn Sliding Window Architecture:
+ * - Active 2 recent turns remain 100% pristine and uncompressed (raw tool results, latest agent responses).
+ * - Initial turn (turn 0) preserves user prompt and core task intent.
+ * - All historical turns older than 2 turns (successful tool calls, errors, logs, file dumps, prior assistant responses)
+ *   are aggressively compacted and offloaded into JIGIT MCP memory capsules.
+ * - Capsules are referenced via canonical lazy MCP contract:
+ *   [JIGIT Capsule: <description> (<bytes> B; capsule=<id>). Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={'capsule_id': '<id>'})]
  */
 
 const crypto = require('crypto');
 const { saveCapsule } = require('./capsule-store');
 const { createCompressionTracker, logCompressionSummary } = require('./jigit-logger');
 
+// Thresholds for historical turns (!isRecent && !isInitial)
+const MIN_COMPACT_TOOL_CHARS = 220;
+const MIN_COMPACT_MODEL_CHARS = 250;
+const MIN_COMPACT_TEXT_CHARS = 300;
+
 function getDeterministicCapsuleId(content, prefix = 'jigit') {
   const hash = crypto.createHash('sha256').update(String(content || '')).digest('hex').slice(0, 10);
   return `${prefix}-${hash}`;
+}
+
+function formatCapsulePlaceholder(label, byteCount, capsuleId) {
+  return `[JIGIT Capsule: ${label} (${byteCount} B; capsule=${capsuleId}). Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={'capsule_id': '${capsuleId}'})]`;
 }
 
 function isAgentToolResultText(text) {
@@ -50,18 +64,40 @@ function isNoiseContent(text) {
   );
 }
 
+function isErrorOrFailure(text) {
+  if (typeof text !== 'string') return false;
+  return /\b(?:error|failed|failure|exception|fatal|traceback|could not apply|invalid patch|old_string|not found|did not match)\b/i.test(text);
+}
+
 function compactFileBlock(filepath, content, capsuleId, options = {}) {
   saveCapsule(capsuleId, content, {
     category: 'File',
     filepath,
     conversationId: options.conversationId || null,
   });
-  const lines = content.split('\n');
-  const preview = lines.slice(0, 4).join('\n').slice(0, 250);
-  const tail = lines.slice(-2).join('\n').slice(0, 150);
-  const totalLength = content.length;
-  const label = filepath ? `File: ${filepath}` : 'File/Code Dump';
-  return `[JIGIT Engine: Compacted ${label} (${totalLength} bytes; capsule=${capsuleId}). Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={capsule_id: '${capsuleId}') to inspect full original content. Preview:\n${preview}\n... [${totalLength - preview.length - tail.length} bytes omitted for low latency] ...\n${tail}]`;
+  const label = filepath ? `File: ${filepath}` : 'File Content';
+  const placeholder = formatCapsulePlaceholder(label, content.length, capsuleId);
+  return placeholder.length < content.length ? placeholder : content;
+}
+
+function compactNoiseText(text, category = 'Diagnostic Log', options = {}) {
+  const capsuleId = getDeterministicCapsuleId(text);
+  saveCapsule(capsuleId, text, {
+    category,
+    conversationId: options.conversationId || null,
+  });
+  const placeholder = formatCapsulePlaceholder(category, text.length, capsuleId);
+  return placeholder.length < text.length ? placeholder : text;
+}
+
+function compactModelResponse(text, options = {}) {
+  const capsuleId = getDeterministicCapsuleId(text);
+  saveCapsule(capsuleId, text, {
+    category: 'Historical Model Response',
+    conversationId: options.conversationId || null,
+  });
+  const placeholder = formatCapsulePlaceholder('Prior Agent Response', text.length, capsuleId);
+  return placeholder.length < text.length ? placeholder : text;
 }
 
 function breakRepetitiveLoops(text) {
@@ -109,30 +145,13 @@ function breakRepetitiveLoops(text) {
   return text;
 }
 
-function compactNoiseText(text, category = 'Diagnostic Log', options = {}) {
-  if (text.length <= 1200) return text;
-  const capsuleId = getDeterministicCapsuleId(text);
-  saveCapsule(capsuleId, text, {
-    category,
-    conversationId: options.conversationId || null,
-  });
-  const head = text.slice(0, 500);
-  const tail = text.slice(-400);
-  const omitted = text.length - 900;
-  return `${head}\n\n[JIGIT Engine: ${category} truncated (${omitted} chars omitted; capsule=${capsuleId}). Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={capsule_id: '${capsuleId}') if full details are needed.]\n\n${tail}`;
-}
-
-function isErrorOrFailure(text) {
-  if (typeof text !== 'string') return false;
-  return /\b(?:error|failed|failure|exception|fatal|traceback|could not apply|invalid patch|old_string|not found|did not match)\b/i.test(text);
-}
-
 function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
   if (!turn) return turn;
   const tracker = options.tracker || null;
 
+  // Plain string turn
   if (typeof turn === 'string') {
-    if (!isRecent && !isInitial && turn.length > 2500) {
+    if (!isRecent && !isInitial && turn.length > MIN_COMPACT_TEXT_CHARS) {
       const compacted = compactNoiseText(turn, 'Historical Message', options);
       if (tracker && compacted !== turn) {
         tracker.recordItem({
@@ -148,16 +167,34 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
     return turn;
   }
 
-  // Handle plain text property
   const isModelRole = turn.role === 'model' || turn.role === 'assistant';
 
+  // Handle plain text property
   if (typeof turn.text === 'string' && !turn.parts && !turn.content) {
     let currentText = breakRepetitiveLoops(turn.text);
-    if (isModelRole && currentText.includes('[JIGIT Engine:')) {
-      currentText = currentText.replace(/\[JIGIT Engine:[\s\S]*?\]\s*/g, '').trim();
+
+    if (isModelRole) {
+      if (currentText.includes('[JIGIT Capsule:') || currentText.includes('[JIGIT Engine:')) {
+        currentText = currentText.replace(/\[JIGIT (?:Capsule|Engine):[\s\S]*?\]\s*/g, '').trim();
+      }
+      if (!isRecent && !isInitial && currentText.length > MIN_COMPACT_MODEL_CHARS) {
+        const compacted = compactModelResponse(currentText, options);
+        if (tracker && compacted !== currentText) {
+          tracker.recordItem({
+            type: 'Historical Model Response',
+            name: 'turn.text',
+            originalSize: currentText.length,
+            compactedSize: compacted.length,
+            capsuleId: getDeterministicCapsuleId(currentText),
+          });
+        }
+        return { ...turn, text: compacted };
+      }
+      if (currentText !== turn.text) return { ...turn, text: currentText };
+      return turn;
     }
 
-    if (!isModelRole && !isRecent && !isInitial && currentText.length > 2500) {
+    if (!isRecent && !isInitial && currentText.length > MIN_COMPACT_TEXT_CHARS) {
       const compacted = compactNoiseText(currentText, 'Historical Message', options);
       if (tracker && compacted !== currentText) {
         tracker.recordItem({
@@ -170,20 +207,36 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
       }
       return { ...turn, text: compacted };
     }
-    if (currentText !== turn.text) {
-      return { ...turn, text: currentText };
-    }
+    if (currentText !== turn.text) return { ...turn, text: currentText };
     return turn;
   }
 
   // Handle string content property (OpenAI format)
   if (typeof turn.content === 'string' && !turn.parts) {
     let currentContent = breakRepetitiveLoops(turn.content);
-    if (isModelRole && currentContent.includes('[JIGIT Engine:')) {
-      currentContent = currentContent.replace(/\[JIGIT Engine:[\s\S]*?\]\s*/g, '').trim();
+
+    if (isModelRole) {
+      if (currentContent.includes('[JIGIT Capsule:') || currentContent.includes('[JIGIT Engine:')) {
+        currentContent = currentContent.replace(/\[JIGIT (?:Capsule|Engine):[\s\S]*?\]\s*/g, '').trim();
+      }
+      if (!isRecent && !isInitial && currentContent.length > MIN_COMPACT_MODEL_CHARS) {
+        const compacted = compactModelResponse(currentContent, options);
+        if (tracker && compacted !== currentContent) {
+          tracker.recordItem({
+            type: 'Historical Model Response',
+            name: 'turn.content',
+            originalSize: currentContent.length,
+            compactedSize: compacted.length,
+            capsuleId: getDeterministicCapsuleId(currentContent),
+          });
+        }
+        return { ...turn, content: compacted };
+      }
+      if (currentContent !== turn.content) return { ...turn, content: currentContent };
+      return turn;
     }
 
-    if (!isModelRole && !isRecent && !isInitial && currentContent.length > 2500) {
+    if (!isRecent && !isInitial && currentContent.length > MIN_COMPACT_TEXT_CHARS) {
       const compacted = compactNoiseText(currentContent, 'Historical Message', options);
       if (tracker && compacted !== currentContent) {
         tracker.recordItem({
@@ -196,9 +249,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
       }
       return { ...turn, content: compacted };
     }
-    if (currentContent !== turn.content) {
-      return { ...turn, content: currentContent };
-    }
+    if (currentContent !== turn.content) return { ...turn, content: currentContent };
     return turn;
   }
 
@@ -212,16 +263,17 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
   const optimizedParts = turn.parts.map((part) => {
     if (!part || typeof part !== 'object') return part;
 
-    // A. Generic tool result / output blocks
+    // A. Generic tool result / output blocks (Anthropic / OpenAI format)
     if (part.type === 'tool_result' || part.type === 'tool_call_output') {
       const textVal = typeof part.content === 'string' ? part.content : (typeof part.output === 'string' ? part.output : '');
-      if (!isRecent && textVal.length > 1500) {
-        const compacted = compactNoiseText(textVal, 'Tool Result', options);
+      if (!isRecent && !isInitial && textVal.length > MIN_COMPACT_TOOL_CHARS) {
+        const toolName = part.name || part.tool_name || 'tool_result';
         const capsuleId = getDeterministicCapsuleId(textVal);
+        const compacted = compactNoiseText(textVal, `Tool: ${toolName}`, options);
         if (tracker && compacted !== textVal) {
           tracker.recordItem({
             type: 'Tool Result',
-            name: part.name || part.tool_name || 'tool_result',
+            name: toolName,
             originalSize: textVal.length,
             compactedSize: compacted.length,
             capsuleId,
@@ -256,11 +308,12 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
         }
       }
 
+      // STRICT 2-TURN ARCHITECTURE:
+      // - Recent 2 turns: NEVER compress tool outputs! Raw output must be seen immediately.
+      // - Older than 2 turns (!isRecent): ALL tool outputs (successes & errors) are offloaded to MCP capsules!
       if (targetKey && out.length > 0) {
-        const isErr = isErrorOrFailure(out);
-        // If it's a recent turn or an error, give it a larger allowance
-        // Never compress tool outputs on recent turns — the model must always read raw results on first inspection!
-        if (!isRecent && out.length > (isErr ? 2500 : 1200)) {
+        if (!isRecent && !isInitial && out.length > MIN_COMPACT_TOOL_CHARS) {
+          const isErr = isErrorOrFailure(out);
           const toolName = fr.name || 'tool';
           const capsuleId = getDeterministicCapsuleId(out);
           const isFile =
@@ -274,11 +327,11 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
 
           const compacted = isFile
             ? compactFileBlock(toolName, out, capsuleId, options)
-            : compactNoiseText(out, `Tool: ${toolName}`, options);
+            : compactNoiseText(out, (isErr ? 'Error in ' : '') + toolName, options);
 
           if (tracker && compacted !== out) {
             tracker.recordItem({
-              type: 'Tool Result',
+              type: isErr ? 'Tool Error' : 'Tool Result',
               name: toolName,
               originalSize: out.length,
               compactedSize: compacted.length,
@@ -302,9 +355,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
     }
 
     // C. Model reasoning / thinking scratchpads:
-    // Thoughts are ephemeral scratchpads for the active turn and MUST NOT be preserved
-    // in multi-turn conversation history. Completely strip them from the wire payload
-    // and archive into JIGIT Capsule Store for transparent debugging via MCP.
+    // Strip from wire payload to prevent quota exhaustion and archive into JIGIT Capsule Store
     if (part.thought === true || part.type === 'thinking') {
       const thoughtText = typeof part.text === 'string' ? part.text : (typeof part.thinking === 'string' ? part.thinking : '');
       const originalLen = thoughtText ? thoughtText.length : 0;
@@ -328,7 +379,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
       return null;
     }
 
-    // D. Text parts with noise, huge code dumps, XML thinking tags, or repeating loops
+    // D. Text parts
     if (typeof part.text === 'string') {
       let txt = part.text;
 
@@ -360,42 +411,43 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
         });
       }
 
-      if (!txt) {
-        return null;
-      }
+      if (!txt) return null;
 
-      // Model/Assistant turns represent communication to the user.
-      // Strip any residual JIGIT banner if previously saved to context history,
-      // and NEVER compact the assistant's own explanation or code answers into capsules!
+      // MODEL / ASSISTANT RESPONSES:
+      // Recent 2 turns: preserve raw response in full detail.
+      // Older turns (!isRecent && !isInitial): archive into JIGIT MCP capsules!
       if (isModelRole) {
-        if (txt.includes('[JIGIT Engine:')) {
-          txt = txt.replace(/\[JIGIT Engine:[\s\S]*?\]\s*/g, '').trim();
+        if (txt.includes('[JIGIT Capsule:') || txt.includes('[JIGIT Engine:')) {
+          txt = txt.replace(/\[JIGIT (?:Capsule|Engine):[\s\S]*?\]\s*/g, '').trim();
         }
+
+        if (!isRecent && !isInitial && txt.length > MIN_COMPACT_MODEL_CHARS) {
+          const capsuleId = getDeterministicCapsuleId(txt);
+          const compacted = compactModelResponse(txt, options);
+          if (tracker && compacted !== txt) {
+            tracker.recordItem({
+              type: 'Historical Model Response',
+              name: 'assistant response',
+              originalSize: txt.length,
+              compactedSize: compacted.length,
+              capsuleId,
+            });
+          }
+          return { ...part, text: compacted };
+        }
+
         return { ...part, text: txt };
       }
 
-      if (!isRecent && !isInitial && txt.length > 2500) {
-        if (isNoiseContent(txt)) {
-          const compacted = compactNoiseText(txt, 'Console/Diagnostic Log', options);
+      // USER / SYSTEM HISTORICAL TEXT:
+      if (!isRecent && !isInitial && txt.length > MIN_COMPACT_TEXT_CHARS) {
+        if (isNoiseContent(txt) || isAgentToolResultText(txt) || txt.includes('```')) {
           const capsuleId = getDeterministicCapsuleId(txt);
+          const compacted = compactNoiseText(txt, 'Diagnostic Log', options);
           if (tracker && compacted !== txt) {
             tracker.recordItem({
               type: 'Diagnostic Log',
-              name: 'terminal output',
-              originalSize: txt.length,
-              compactedSize: compacted.length,
-              capsuleId,
-            });
-          }
-          return { ...part, text: compacted };
-        }
-        if (isAgentToolResultText(txt) || txt.includes('```')) {
-          const capsuleId = getDeterministicCapsuleId(txt);
-          const compacted = compactFileBlock('', txt, capsuleId, options);
-          if (tracker && compacted !== txt) {
-            tracker.recordItem({
-              type: 'Historical Code',
-              name: 'code snippet',
+              name: 'historical context',
               originalSize: txt.length,
               compactedSize: compacted.length,
               capsuleId,
@@ -404,6 +456,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
           return { ...part, text: compacted };
         }
       }
+
       if (txt !== part.text) {
         return { ...part, text: txt };
       }
@@ -416,7 +469,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
       const mime = inline.mimeType || 'image/png';
 
       // Only compact historical turns (!isRecent && !isInitial)
-      // Recent turns MUST remain pristine so Gemini Vision can inspect new images
+      // Recent 2 turns MUST remain pristine so Gemini Vision can inspect new images
       if (!isRecent && !isInitial && dataStr.length > 512) {
         const capsuleId = getDeterministicCapsuleId(dataStr, 'jigit-img');
         saveCapsule(capsuleId, dataStr, {
@@ -428,7 +481,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
         }, options);
 
         const sizeKb = (dataStr.length / 1024).toFixed(1);
-        const placeholder = `[JIGIT Engine: Historical image (${mime}, ${sizeKb} KB) analyzed and archived to capsule ${capsuleId}. Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={capsule_id: '${capsuleId}') to inspect original image.]`;
+        const placeholder = formatCapsulePlaceholder(`Historical image (${mime}, ${sizeKb} KB)`, dataStr.length, capsuleId);
 
         if (tracker) {
           tracker.recordItem({
@@ -446,7 +499,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
       return part;
     }
 
-    // E. Anthropic image blocks (type: "image")
+    // F. Anthropic image blocks (type: "image")
     if (part.type === 'image' && part.source && typeof part.source.data === 'string') {
       const dataStr = part.source.data;
       const mediaType = part.source.media_type || 'image/png';
@@ -462,7 +515,7 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
         }, options);
 
         const sizeKb = (dataStr.length / 1024).toFixed(1);
-        const placeholder = `[JIGIT Engine: Historical image (${mediaType}, ${sizeKb} KB) analyzed and archived to capsule ${capsuleId}. Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={capsule_id: '${capsuleId}') to inspect original image.]`;
+        const placeholder = formatCapsulePlaceholder(`Historical image (${mediaType}, ${sizeKb} KB)`, dataStr.length, capsuleId);
 
         if (tracker) {
           tracker.recordItem({
@@ -497,14 +550,14 @@ function optimizeTurnWithJigit(turn, isRecent, isInitial, options = {}) {
  * JIGIT Engine Pipeline:
  * - Preserves Turn Structure & Schema Validity (alternating user/model roles, functionCall/functionResponse pairing)
  * - Preserves Initial Task Intent (Turn 0)
- * - Preserves Full Granularity on Recent Turns (keepRecentTurns, default 8)
- * - Offloads historical tool outputs, image base64, and compiler logs to JIGIT Capsule Store
+ * - Preserves Full Granularity on Recent 2 Turns (keepRecentTurns: 2)
+ * - Offloads historical tool outputs, image base64, prior model responses, and compiler logs to JIGIT Capsule Store
  * - Instruments with detailed compression metrics via jigit-logger
  */
 function runJigitPipeline(turnsList, options = {}) {
   if (!Array.isArray(turnsList) || turnsList.length === 0) return [];
   const totalTurns = turnsList.length;
-  const keepRecentTurns = options.keepRecentTurns || 2;
+  const keepRecentTurns = (typeof options.keepRecentTurns === 'number') ? options.keepRecentTurns : 2;
 
   const tracker = options.tracker || createCompressionTracker(options);
   const originalChars = JSON.stringify(turnsList).length;
@@ -545,8 +598,10 @@ module.exports = {
   runJigitPipeline,
   enforceJigitBudget,
   getDeterministicCapsuleId,
+  formatCapsulePlaceholder,
   isNoiseContent,
   compactNoiseText,
   compactFileBlock,
+  compactModelResponse,
   optimizeTurnWithJigit,
 };

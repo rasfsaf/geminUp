@@ -3,14 +3,19 @@ param(
     [ValidateSet('menu', 'enable', 'change', 'refresh', 'disable', 'status', 'watchdog',
         'antigravity-patch', 'antigravity-rollback',
         'jewish-tokenizer', 'tokenizer-menu', 'tokenizer-enable', 'tokenizer-disable', 'tokenizer-status', 'tokenizer-test', 'tokenizer-clean', 'tokenizer-route',
-        'argon-menu', 'argon-enable', 'argon-disable', 'argon-status', 'argon-accounts', 'argon-cookie', 'argon-test', 'argon-route')]
-    [string]$Action = 'menu'
+        'tokenizer-start', 'tokenizer-start-noroute', 'tokenizer-standalone',
+        'argon-menu', 'argon-enable', 'argon-disable', 'argon-status', 'argon-accounts', 'argon-cookie', 'argon-test', 'argon-route',
+        'argon-start', 'argon-start-noroute', 'argon-standalone',
+        'gateway-start', 'gateway-start-noroute')]
+    [string]$Action = 'menu',
+    [switch]$NoRouting,
+    [switch]$SkipRouting
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:TransportVersion = '2.0.10'
+$script:TransportVersion = '2.0.11'
 $script:TaskName = 'geminUp'
 $script:WatchdogTaskName = 'geminUp Watchdog'
 $script:ListenPort = 8877
@@ -2172,7 +2177,13 @@ function Get-PlainSocksProxyUri {
 }
 
 function Start-ArgonBridge {
-    param([switch]$SkipSonnetSync)
+    param(
+        [switch]$SkipSonnetSync,
+        [switch]$NoRouting,
+        [switch]$SkipRouting
+    )
+
+    $applyRouting = -not ($SkipSonnetSync -or $NoRouting -or $SkipRouting)
     Assert-SupportedWindows
     Assert-Administrator
 
@@ -2196,6 +2207,13 @@ function Start-ArgonBridge {
     $status = Get-ArgonBridgeStatus
     if ($status.Running -and $status.Listening) {
         Write-TransportLog OK "Argon Gateway is already running (PID: $($status.Pid))."
+        if ($applyRouting) {
+            Set-AntigravityArgonRouting -Enabled $true -Silent
+            Write-TransportLog OK 'Auto-enabled Jewish Tokenizer Antigravity proxy routing.'
+        } else {
+            Set-AntigravityArgonRouting -Enabled $false -Silent
+            Write-TransportLog OK 'Gateway running in standalone mode (Antigravity routing disabled / direct cloud ensured).'
+        }
         return
     }
 
@@ -2274,9 +2292,14 @@ function Start-ArgonBridge {
         Write-TransportLog INFO "JIGIT Memory MCP Server: Registered in Antigravity config."
     }
 
-    if (-not $SkipSonnetSync) {
+    if ($applyRouting) {
         Set-AntigravityArgonRouting -Enabled $true -Silent
         Write-TransportLog OK 'Auto-enabled Jewish Tokenizer Antigravity proxy routing.'
+    } else {
+        Set-AntigravityArgonRouting -Enabled $false -Silent
+        Write-TransportLog OK 'Jewish Tokenizer Gateway is running in standalone mode (without Antigravity routing).'
+        Write-Host "  Proxy listening on: http://127.0.0.1:$script:ArgonListenPort" -ForegroundColor Cyan
+        Write-Host '  Antigravity IDE continues using direct Google Cloud Code PA.' -ForegroundColor Gray
     }
 }
 
@@ -2941,23 +2964,25 @@ function Show-JewishTokenizerMenu {
         Write-Host "  Proxy Endpoint:     http://127.0.0.1:$script:ArgonListenPort" -ForegroundColor DarkGray
         Write-Host ''
         Write-Host '  1. Start & Activate Jewish Tokenizer (Launch Proxy + Apply IDE Route)'
-        Write-Host '  2. Stop & Deactivate Jewish Tokenizer (Revert Antigravity to Direct Cloud)'
-        Write-Host '  3. Toggle Antigravity Route Only (Enable / Disable Endpoint Hook)'
-        Write-Host '  4. Test Tokenizer Compression & Health Check'
-        Write-Host '  5. View / Clean JIGIT Memory Capsules'
+        Write-Host '  2. Start Proxy Only (Without Antigravity Routing / Standalone)'
+        Write-Host '  3. Stop & Deactivate Jewish Tokenizer (Revert Antigravity to Direct Cloud)'
+        Write-Host '  4. Toggle Antigravity Route Only (Enable / Disable Endpoint Hook)'
+        Write-Host '  5. Test Tokenizer Compression & Health Check'
+        Write-Host '  6. View / Clean JIGIT Memory Capsules'
         Write-Host '  0. Return to main menu'
         Write-Host ''
 
-        $sub = Read-Host 'Select 0-5'
+        $sub = Read-Host 'Select 0-6'
         try {
             switch ($sub) {
                 '1' { Start-ArgonBridge; Start-Sleep -Seconds 2; break }
-                '2' { Stop-ArgonBridge; Start-Sleep -Seconds 2; break }
-                '3' { Switch-AntigravityArgonRouting; Start-Sleep -Seconds 2; break }
-                '4' { Test-JewishTokenizer; Read-Host 'Press Enter to continue'; break }
-                '5' { Clean-JewishTokenizerCapsules; Read-Host 'Press Enter to continue'; break }
+                '2' { Start-ArgonBridge -NoRouting; Start-Sleep -Seconds 2; break }
+                '3' { Stop-ArgonBridge; Start-Sleep -Seconds 2; break }
+                '4' { Switch-AntigravityArgonRouting; Start-Sleep -Seconds 2; break }
+                '5' { Test-JewishTokenizer; Read-Host 'Press Enter to continue'; break }
+                '6' { Clean-JewishTokenizerCapsules; Read-Host 'Press Enter to continue'; break }
                 '0' { return }
-                default { Write-TransportLog WARN 'Enter 0 through 5.'; Start-Sleep -Seconds 2; continue }
+                default { Write-TransportLog WARN 'Enter 0 through 6.'; Start-Sleep -Seconds 2; continue }
             }
         }
         catch {
@@ -3026,7 +3051,14 @@ try {
         'antigravity-rollback' { Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null }
         'jewish-tokenizer' { Show-JewishTokenizerMenu }
         'tokenizer-menu' { Show-JewishTokenizerMenu }
-        'tokenizer-enable' { Start-ArgonBridge }
+        'tokenizer-enable' {
+            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        }
+        'tokenizer-start' {
+            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        }
+        'tokenizer-start-noroute' { Start-ArgonBridge -NoRouting }
+        'tokenizer-standalone' { Start-ArgonBridge -NoRouting }
         'tokenizer-disable' { Stop-ArgonBridge }
         'tokenizer-status' { Get-ArgonBridgeStatus }
         'tokenizer-test' { Test-JewishTokenizer }
@@ -3034,7 +3066,18 @@ try {
         'tokenizer-route' { Switch-AntigravityArgonRouting }
         # Backward compatibility aliases
         'argon-menu' { Show-JewishTokenizerMenu }
-        'argon-enable' { Start-ArgonBridge }
+        'argon-enable' {
+            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        }
+        'argon-start' {
+            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        }
+        'argon-start-noroute' { Start-ArgonBridge -NoRouting }
+        'argon-standalone' { Start-ArgonBridge -NoRouting }
+        'gateway-start' {
+            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        }
+        'gateway-start-noroute' { Start-ArgonBridge -NoRouting }
         'argon-disable' { Stop-ArgonBridge }
         'argon-status' { Get-ArgonBridgeStatus }
         'argon-accounts' { Show-ArgonAccounts }

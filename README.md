@@ -102,10 +102,10 @@ socks5://username:password@host:port
 
 #### Подключение и использование
 
-1. **Включение в Antigravity IDE:**
-   - Запусти `geminUp.bat` -> выбери пункт `8` (`Jewish Tokenizer: Context Compression Proxy`);
-   - Выбери пункт `1` (`Start & Activate Jewish Tokenizer`) — запустит прокси и активирует маршрутизацию IDE (или пункт `3` для переключения маршрута);
-   - Перезапусти Antigravity IDE.
+1. **Нативное подключение Antigravity и Standalone режим:**
+   - Запустите `geminUp.bat` -> выберите пункт `8` (`Jewish Tokenizer: Context Compression Proxy`);
+   - Выберите пункт `1` (`Start & Activate Jewish Tokenizer`) для запуска шлюза с автоматической маршрутизацией Antigravity или пункт `2` (`Start Proxy Only`) для запуска шлюза без маршрутизации Antigravity (в автономном режиме);
+   - Перезапустите Antigravity IDE (если была включена маршрутизация).
 2. **OpenAI-совместимые клиенты (Roo Code / Cline / Cursor / OpenCode):**
    - Base URL: `http://127.0.0.1:8083/v1`
    - API Key: `geminup` (любая строка)
@@ -347,10 +347,10 @@ An autonomous local context compression proxy for Google Antigravity IDE that sa
 
 #### Setup & Usage
 
-1. **Native Antigravity Connection:**
+1. **Native Antigravity & Standalone Connection:**
    - Launch `geminUp.bat` -> select Option `8` (`Jewish Tokenizer: Context Compression Proxy`);
-   - Enable routing (Option `7`: `Toggle Antigravity Route`);
-   - Restart Antigravity IDE.
+   - Select Option `1` (`Start & Activate Jewish Tokenizer`) to run gateway with automatic Antigravity proxy routing, or Option `2` (`Start Proxy Only`) to run gateway in standalone mode without Antigravity interception;
+   - Restart Antigravity IDE (if IDE routing was toggled).
 2. **OpenAI-Compatible Tools (Roo Code / Cline / Cursor / OpenCode):**
    - Base URL: `http://127.0.0.1:8083/v1`
    - API Key: `geminup` (any string)
