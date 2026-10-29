@@ -75,14 +75,16 @@ socks5://username:password@host:port
 ## Меню
 
 ```text
-1. Enter SOCKS5 and enable
-2. Change SOCKS5
-3. Disable and remove from autostart
-4. Download/apply latest update and restart
-5. Enable YouTube routing
-6. Patch Antigravity binaries
-7. Roll back Antigravity binary patch
-8. Jewish Tokenizer: Context Compression Proxy
+1. Enter SOCKS5 and enable (Полный режим: Web + Antigravity)
+2. Enter SOCKS5 and enable Web only (Только веб-сайты Google без Antigravity)
+3. Switch routing mode (Переключение Full <-> Web only без сброса настроек)
+4. Change SOCKS5
+5. Disable and remove from autostart
+6. Download/apply latest update and restart
+7. Enable YouTube routing (доступно в обоих режимах)
+8. Patch Antigravity binaries
+9. Roll back Antigravity binary patch
+10. Jewish Tokenizer: Context Compression Proxy
 ```
 
 Пункт 5 переключается между `Enable YouTube routing` и `Disable YouTube routing`. Настройка по умолчанию выключена, сохраняется между обновлениями и применяется без повторного ввода SOCKS5. После переключения полностью перезапусти открытые браузеры, чтобы они закрыли старые соединения.

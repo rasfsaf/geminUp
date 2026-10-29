@@ -1,15 +1,18 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('menu', 'enable', 'change', 'refresh', 'disable', 'status', 'watchdog',
+    [ValidateSet('menu', 'enable', 'enable-web', 'web', 'switch-mode', 'change', 'refresh', 'disable', 'status', 'watchdog', 'youtube',
         'antigravity-patch', 'antigravity-rollback',
-        'jewish-tokenizer', 'tokenizer-menu', 'tokenizer-enable', 'tokenizer-disable', 'tokenizer-status', 'tokenizer-test', 'tokenizer-clean', 'tokenizer-route',
-        'tokenizer-start', 'tokenizer-start-noroute', 'tokenizer-standalone',
-        'argon-menu', 'argon-enable', 'argon-disable', 'argon-status', 'argon-accounts', 'argon-cookie', 'argon-test', 'argon-route',
-        'argon-start', 'argon-start-noroute', 'argon-standalone',
+        'jewish-tokenizer', 'tokenizer-menu', 'tokenizer-enable', 'tokenizer-start', 'tokenizer-start-noroute',
+        'tokenizer-stop', 'tokenizer-status', 'tokenizer-install', 'tokenizer-uninstall', 'tokenizer-rebuild',
+        'tokenizer-route', 'tokenizer-unroute', 'tokenizer-toggle-routing',
+        'argon', 'argon-install', 'argon-uninstall', 'argon-start', 'argon-start-noroute', 'argon-standalone',
+        'argon-stop', 'argon-status', 'argon-test', 'argon-clean', 'argon-enable-routing', 'argon-disable-routing',
+        'argon-toggle-routing', 'argon-accounts', 'argon-cookie', 'argon-account', 'argon-menu',
         'gateway-start', 'gateway-start-noroute')]
     [string]$Action = 'menu',
     [switch]$NoRouting,
-    [switch]$SkipRouting
+    [switch]$SkipRouting,
+    [switch]$WebOnly
 )
 
 Set-StrictMode -Version Latest
@@ -281,6 +284,14 @@ function Test-YouTubeRoutingEnabled {
         [bool]$State.YouTubeEnabled
 }
 
+function Test-WebOnlyRoutingEnabled {
+    param([AllowNull()][object]$State)
+
+    return $null -ne $State -and
+        $State.PSObject.Properties.Name -contains 'WebOnly' -and
+        [bool]$State.WebOnly
+}
+
 function New-EffectiveDomainFile {
     param([bool]$YouTubeEnabled)
 
@@ -501,6 +512,7 @@ function New-TransportState {
     return [PSCustomObject]@{
         Version = 4
         InstalledAtUtc = [DateTime]::UtcNow.ToString('o')
+        WebOnly = $false
         YouTubeEnabled = $false
         RegistryBackups = $registryBackups
         PolicyBackups = $policyBackups
@@ -1759,13 +1771,15 @@ function Show-TransportStatus {
         }
     }
     Write-Host ('  Fail-safe:     {0}' -f $(if ($failOpen) { 'OPEN - proxy protection is OFF' } else { 'armed' }))
-    $state = Read-JsonFile -Path $script:StatePath
+        $state = Read-JsonFile -Path $script:StatePath
     $youtubeEnabled = Test-YouTubeRoutingEnabled -State $state
+    $webOnly = Test-WebOnlyRoutingEnabled -State $state
     $shortcutCount = if ($null -ne $state -and
         $state.PSObject.Properties.Name -contains 'AntigravityShortcutBackups') {
         @($state.AntigravityShortcutBackups).Count
     } else { 0 }
-    Write-Host ('  Antigravity:   {0}' -f $(if ($shortcutCount -gt 0) { "$shortcutCount managed shortcut(s)" } else { 'not process-routed' }))
+    Write-Host ('  Mode:          {0}' -f $(if ($webOnly) { 'Web only (Google sites)' } else { 'Full (Web + Antigravity)' }))
+    Write-Host ('  Antigravity:   {0}' -f $(if ($webOnly) { 'bypassed (Web-only mode)' } elseif ($shortcutCount -gt 0) { "$shortcutCount managed shortcut(s)" } else { 'not process-routed' }))
     Write-Host ('  YouTube:       {0}' -f $(if ($youtubeEnabled) { 'enabled' } else { 'disabled' }))
     $task = Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
     Write-Host ('  Autostart:     {0}' -f ($null -ne $task))
@@ -1777,6 +1791,11 @@ function Show-TransportStatus {
 }
 
 function Enable-Transport {
+    [CmdletBinding()]
+    param(
+        [switch]$WebOnly,
+        [switch]$ReuseExistingConfig
+    )
     Assert-SupportedWindows
     Assert-Administrator
     $hadConfig = Test-Path -LiteralPath $script:ConfigPath
@@ -1785,56 +1804,66 @@ function Enable-Transport {
     $youtubeEnabled = Test-YouTubeRoutingEnabled -State $state
     try {
         Build-TransportExecutable
-        Invoke-SecureProxyConfiguration -YouTubeEnabled $youtubeEnabled
+        if (-not ($ReuseExistingConfig -and $hadConfig)) {
+            Invoke-SecureProxyConfiguration -YouTubeEnabled $youtubeEnabled
+        } else {
+            Invoke-DomainConfigurationRefresh -YouTubeEnabled $youtubeEnabled
+        }
         if ($null -eq $state) {
             $state = New-TransportState
-            Save-JsonFile -Path $script:StatePath -Value $state
         }
+        $state | Add-Member -NotePropertyName 'WebOnly' -NotePropertyValue ([bool]$WebOnly) -Force
+        Save-JsonFile -Path $script:StatePath -Value $state
         Set-SystemProxyAndPolicies -State $state
         Register-TransportTask
         Start-TransportProcess
         Test-LocalTransport -YouTubeEnabled $youtubeEnabled
-        Set-AntigravityShortcutRouting -State $state
-        Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+        if ($WebOnly) {
+            Restore-AntigravityShortcuts -State $state
+            $state.AntigravityShortcutBackups = @()
+            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
+            Write-TransportLog INFO 'Web-only mode active: Antigravity binary patch and shortcut routing were skipped/reverted.'
+        } else {
+            Set-AntigravityShortcutRouting -State $state
+            Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+        }
+        Save-JsonFile -Path $script:StatePath -Value $state
         Remove-Item -LiteralPath $script:WatchdogStatePath -Force -ErrorAction SilentlyContinue
         Write-Host ''
         Write-Host '========================================' -ForegroundColor Green
-        Write-Host '  SUCCESSFUL: geminUp is enabled' -ForegroundColor Green
+        if ($WebOnly) {
+            Write-Host '  SUCCESSFUL: geminUp is enabled (Web only)' -ForegroundColor Green
+        } else {
+            Write-Host '  SUCCESSFUL: geminUp is enabled' -ForegroundColor Green
+        }
         Write-Host '========================================' -ForegroundColor Green
-        Write-TransportLog OK 'Restart open browsers and fully exit/reopen Antigravity to drop old direct connections.'
+        Write-TransportLog OK 'Restart open browsers to drop old direct connections.'
     }
     catch {
         $failure = $_.Exception.Message
         try {
             Stop-TransportProcess
-            if ($hadConfig -and $null -ne $oldConfigBytes) {
+            if ($null -ne $oldConfigBytes) {
                 [IO.File]::WriteAllBytes($script:ConfigPath, $oldConfigBytes)
-                $state = Read-JsonFile -Path $script:StatePath
-                if ($null -ne $state) {
-                    Set-SystemProxyAndPolicies -State $state
-                    Register-TransportTask
-                    Start-TransportProcess
-                    Write-TransportLog WARN 'Previous working proxy configuration restored.'
-                }
             }
-            else {
-                $state = Read-JsonFile -Path $script:StatePath
-                if ($null -ne $state) {
-                    Restore-SystemProxyAndPolicies -State $state
-                    Unregister-TransportTask
-                    Remove-Item -LiteralPath $script:StatePath -Force -ErrorAction SilentlyContinue
-                }
-                Remove-Item -LiteralPath $script:ConfigPath -Force -ErrorAction SilentlyContinue
+            if ($null -ne $state) {
+                Restore-AntigravityShortcuts -State $state
+                Restore-SystemProxyAndPolicies -State $state
             }
+            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
+            Unregister-TransportTask
         }
         catch {
-            Write-TransportLog ERROR "Rollback also failed: $($_.Exception.Message)"
+            Write-TransportLog WARN "Rollback encountered an issue: $($_.Exception.Message)"
         }
         throw $failure
     }
 }
-
 function Refresh-Transport {
+    [CmdletBinding()]
+    param(
+        [switch]$WebOnly
+    )
     Assert-SupportedWindows
     Assert-Administrator
     if (-not (Test-Path -LiteralPath $script:ConfigPath) -or
@@ -1843,20 +1872,39 @@ function Refresh-Transport {
     }
 
     $state = Read-JsonFile -Path $script:StatePath
+    $isWebOnly = if ($PSBoundParameters.ContainsKey('WebOnly')) {
+        [bool]$WebOnly
+    } else {
+        Test-WebOnlyRoutingEnabled -State $state
+    }
+    $state | Add-Member -NotePropertyName 'WebOnly' -NotePropertyValue $isWebOnly -Force
     $youtubeEnabled = Test-YouTubeRoutingEnabled -State $state
     try {
+        Stop-TransportProcess
         Build-TransportExecutable -Force
         Invoke-DomainConfigurationRefresh -YouTubeEnabled $youtubeEnabled
         Set-SystemProxyAndPolicies -State $state
         Register-TransportTask
         Start-TransportProcess
         Test-LocalTransport -YouTubeEnabled $youtubeEnabled
-        Set-AntigravityShortcutRouting -State $state
-        Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+        if ($isWebOnly) {
+            Restore-AntigravityShortcuts -State $state
+            $state.AntigravityShortcutBackups = @()
+            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
+            Write-TransportLog INFO 'Web-only mode active: Antigravity binary patch and shortcut routing were skipped/reverted.'
+        } else {
+            Set-AntigravityShortcutRouting -State $state
+            Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+        }
+        Save-JsonFile -Path $script:StatePath -Value $state
         Remove-Item -LiteralPath $script:WatchdogStatePath -Force -ErrorAction SilentlyContinue
         Write-Host ''
         Write-Host '========================================' -ForegroundColor Green
-        Write-Host '  SUCCESSFUL: geminUp was refreshed' -ForegroundColor Green
+        if ($isWebOnly) {
+            Write-Host '  SUCCESSFUL: geminUp was refreshed (Web only)' -ForegroundColor Green
+        } else {
+            Write-Host '  SUCCESSFUL: geminUp was refreshed' -ForegroundColor Green
+        }
         Write-Host '========================================' -ForegroundColor Green
         Write-TransportLog OK 'Fully exit and reopen Antigravity and open browsers to use the refreshed transport.'
     }
@@ -1877,6 +1925,19 @@ function Refresh-Transport {
     }
 }
 
+function Switch-RoutingMode {
+    Assert-SupportedWindows
+    Assert-Administrator
+    if (-not (Test-Path -LiteralPath $script:ConfigPath) -or
+        -not (Test-Path -LiteralPath $script:StatePath)) {
+        throw 'geminUp is not configured yet. Use menu option 1 or 2 first.'
+    }
+
+    $state = Read-JsonFile -Path $script:StatePath
+    $wasWebOnly = Test-WebOnlyRoutingEnabled -State $state
+    $newWebOnly = -not $wasWebOnly
+    Refresh-Transport -WebOnly:$newWebOnly
+}
 function Update-AndRefreshTransport {
     Assert-SupportedWindows
     Assert-Administrator
@@ -3004,31 +3065,71 @@ function Show-Menu {
         Clear-Host
         Show-TransportStatus
         Write-Host ''
-        Write-Host '  1. Enter SOCKS5 and enable'
-        Write-Host '  2. Change SOCKS5'
-        Write-Host '  3. Disable and remove from autostart'
-        Write-Host '  4. Download/apply latest update and restart'
+        Write-Host '  1. Enter SOCKS5 and enable (Full: Web + Antigravity)'
+        Write-Host '  2. Web mode: Route Google sites only (skip Antigravity patch & routing)'
+        Write-Host '  3. Change SOCKS5'
+        Write-Host '  4. Disable and remove from autostart'
         $state = Read-JsonFile -Path $script:StatePath
         $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'Disable' } else { 'Enable' }
-        Write-Host '  5. Enable/disable YouTube routing'
-        Write-Host '  6. Patch Antigravity binaries'
-        Write-Host '  7. Roll back Antigravity binary patch'
+        Write-Host '  5. Download/apply latest update and restart'
+        Write-Host "  6. $youtubeAction YouTube routing"
+        Write-Host '  7. Patch Antigravity binaries'
+        Write-Host '  8. Roll back Antigravity binary patch'
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
         $tokenizerTag = if (-not [string]::IsNullOrWhiteSpace($routingEnv)) { '[ACTIVE]' } else { '[STANDBY]' }
-        Write-Host "  8. Jewish Tokenizer: Context Compression Proxy $tokenizerTag"
+        Write-Host "  9. Jewish Tokenizer: Context Compression Proxy $tokenizerTag"
+        Write-Host '  0. Exit'
         Write-Host ''
-        $selection = Read-Host 'Select 1-8'
+        $selection = Read-Host 'Select 1-9 (or "web", 0 to exit)'
         try {
             switch ($selection) {
-                '1' { Enable-Transport; break }
-                '2' { Enable-Transport; break }
-                '3' { Disable-Transport; break }
-                '4' { Update-AndRefreshTransport; break }
-                '5' { Switch-YouTubeRouting; break }
-                '6' { Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null; break }
-                '7' { Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null; break }
-                '8' { Show-JewishTokenizerMenu; break }
-                default { Write-TransportLog WARN 'Enter 1, 2, 3, 4, 5, 6, 7 or 8.'; Start-Sleep -Seconds 2; continue }
+                '1' {
+                    if (Test-Path -LiteralPath $script:ConfigPath) {
+                        Write-Host ''
+                        Write-Host 'SOCKS5 proxy is already configured.' -ForegroundColor Cyan
+                        Write-Host '  [1] Enable Full mode with existing SOCKS5 credentials (default)'
+                        Write-Host '  [2] Enter new SOCKS5 server/credentials'
+                        $reuseChoice = (Read-Host 'Choice (1/2, default 1)').Trim()
+                        if ($reuseChoice -eq '2') {
+                            Enable-Transport -WebOnly:$false
+                        } else {
+                            Enable-Transport -WebOnly:$false -ReuseExistingConfig
+                        }
+                    } else {
+                        Enable-Transport -WebOnly:$false
+                    }
+                    break
+                }
+                { $_ -in '2', 'web', 'Web' } {
+                    if (Test-Path -LiteralPath $script:ConfigPath) {
+                        Write-Host ''
+                        Write-Host 'SOCKS5 proxy is already configured.' -ForegroundColor Cyan
+                        Write-Host '  [1] Enable Web-only mode with existing SOCKS5 credentials (default)'
+                        Write-Host '  [2] Enter new SOCKS5 server/credentials'
+                        $reuseChoice = (Read-Host 'Choice (1/2, default 1)').Trim()
+                        if ($reuseChoice -eq '2') {
+                            Enable-Transport -WebOnly:$true
+                        } else {
+                            Enable-Transport -WebOnly:$true -ReuseExistingConfig
+                        }
+                    } else {
+                        Enable-Transport -WebOnly:$true
+                    }
+                    break
+                }
+                '3' {
+                    $isWebOnly = Test-WebOnlyRoutingEnabled -State $state
+                    Enable-Transport -WebOnly:$isWebOnly
+                    break
+                }
+                '4' { Disable-Transport; break }
+                '5' { Update-AndRefreshTransport; break }
+                '6' { Switch-YouTubeRouting; break }
+                '7' { Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null; break }
+                '8' { Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null; break }
+                '9' { Show-JewishTokenizerMenu; break }
+                { $_ -in '0', 'q', 'exit' } { return }
+                default { Write-TransportLog WARN 'Enter 1-9 (or "web", 0 to exit).'; Start-Sleep -Seconds 2; continue }
             }
         }
         catch {
@@ -3040,55 +3141,120 @@ function Show-Menu {
 
 try {
     switch ($Action) {
-        'menu' { Show-Menu }
-        'enable' { Enable-Transport }
-        'change' { Enable-Transport }
-        'refresh' { Refresh-Transport }
-        'disable' { Disable-Transport }
-        'status' { Show-TransportStatus }
-        'watchdog' { Invoke-TransportWatchdog }
-        'antigravity-patch' { Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null }
-        'antigravity-rollback' { Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null }
-        'jewish-tokenizer' { Show-JewishTokenizerMenu }
-        'tokenizer-menu' { Show-JewishTokenizerMenu }
-        'tokenizer-enable' {
-            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        'menu' {
+            Show-Menu
         }
-        'tokenizer-start' {
-            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        'enable' {
+            if ($WebOnly) {
+                Enable-Transport -WebOnly
+            } else {
+                Enable-Transport
+            }
         }
-        'tokenizer-start-noroute' { Start-ArgonBridge -NoRouting }
-        'tokenizer-standalone' { Start-ArgonBridge -NoRouting }
-        'tokenizer-disable' { Stop-ArgonBridge }
-        'tokenizer-status' { Get-ArgonBridgeStatus }
-        'tokenizer-test' { Test-JewishTokenizer }
-        'tokenizer-clean' { Clean-JewishTokenizerCapsules }
-        'tokenizer-route' { Switch-AntigravityArgonRouting }
-        # Backward compatibility aliases
-        'argon-menu' { Show-JewishTokenizerMenu }
-        'argon-enable' {
-            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        'enable-web' {
+            Enable-Transport -WebOnly
         }
-        'argon-start' {
-            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+        'web' {
+            Enable-Transport -WebOnly
         }
-        'argon-start-noroute' { Start-ArgonBridge -NoRouting }
-        'argon-standalone' { Start-ArgonBridge -NoRouting }
+        'switch-mode' {
+            Switch-RoutingMode
+        }
+        'change' {
+            $state = Read-JsonFile -Path $script:StatePath
+            $isWebOnly = if ($WebOnly) { $true } else { Test-WebOnlyRoutingEnabled -State $state }
+            Enable-Transport -WebOnly:$isWebOnly
+        }
+        'refresh' {
+            if ($WebOnly) {
+                Refresh-Transport -WebOnly
+            } else {
+                Refresh-Transport
+            }
+        }
+        'disable' {
+            Disable-Transport
+        }
+        'status' {
+            Show-TransportStatus
+        }
+        'watchdog' {
+            Invoke-TransportWatchdog
+        }
+        'youtube' {
+            Switch-YouTubeRouting
+        }
+        'antigravity-patch' {
+            Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+        }
+        'antigravity-rollback' {
+            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
+        }
+        { $_ -in @('jewish-tokenizer', 'argon', 'argon-menu', 'tokenizer-menu') } {
+            Show-JewishTokenizerMenu
+        }
+        { $_ -in @('tokenizer-enable', 'argon-enable-routing') } {
+            Enable-JewishTokenizerRouting
+        }
+        { $_ -in @('tokenizer-start', 'argon-start') } {
+            if ($NoRouting -or $SkipRouting) {
+                Start-ArgonBridgeProcess -NoRouting
+            } else {
+                Start-ArgonBridgeProcess
+            }
+        }
+        { $_ -in @('tokenizer-start-noroute', 'argon-start-noroute', 'argon-standalone', 'gateway-start-noroute') } {
+            Start-ArgonBridgeProcess -NoRouting
+        }
         'gateway-start' {
-            if ($NoRouting -or $SkipRouting) { Start-ArgonBridge -NoRouting } else { Start-ArgonBridge }
+            if ($NoRouting -or $SkipRouting) {
+                Start-ArgonBridgeProcess -NoRouting
+            } else {
+                Start-ArgonBridgeProcess
+            }
         }
-        'gateway-start-noroute' { Start-ArgonBridge -NoRouting }
-        'argon-disable' { Stop-ArgonBridge }
-        'argon-status' { Get-ArgonBridgeStatus }
-        'argon-accounts' { Show-ArgonAccounts }
-        'argon-cookie' { Add-ArgonAccount }
-        'argon-account' { Add-ArgonAccount }
-        'argon-test' { Test-JewishTokenizer }
-        'argon-keepalive' { Invoke-ArgonKeepAlive }
-        'argon-route' { Switch-AntigravityArgonRouting }
+        { $_ -in @('tokenizer-stop', 'argon-stop') } {
+            Stop-ArgonBridgeProcess
+        }
+        { $_ -in @('tokenizer-status', 'argon-status') } {
+            Show-ArgonBridgeStatus
+        }
+        { $_ -in @('tokenizer-install', 'argon-install') } {
+            Install-ArgonGatewayScheduledTask
+        }
+        { $_ -in @('tokenizer-uninstall', 'argon-uninstall') } {
+            Uninstall-ArgonGatewayScheduledTask
+        }
+        'tokenizer-rebuild' {
+            Build-ArgonGatewayExecutable -Force
+        }
+        'argon-clean' {
+            Stop-ArgonBridgeProcess
+            Uninstall-ArgonGatewayScheduledTask
+            Disable-JewishTokenizerRouting
+            Write-TransportLog OK 'Argon gateway uninstalled and routing disabled.'
+        }
+        'tokenizer-route' {
+            Enable-JewishTokenizerRouting
+        }
+        { $_ -in @('tokenizer-unroute', 'argon-disable-routing') } {
+            Disable-JewishTokenizerRouting
+        }
+        { $_ -in @('tokenizer-toggle-routing', 'argon-toggle-routing') } {
+            Toggle-JewishTokenizerRouting
+        }
+        'argon-accounts' {
+            Show-ArgonAccountsSummary
+        }
+        { $_ -in @('argon-cookie', 'argon-account') } {
+            Register-ArgonAccountInteractive
+        }
+        'argon-test' {
+            Test-ArgonGatewayRoute
+        }
     }
 }
 catch {
-    Write-TransportLog ERROR $_.Exception.Message
+    Write-TransportLog ERROR .Exception.Message
     exit 1
 }
