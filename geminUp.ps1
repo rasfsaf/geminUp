@@ -1779,7 +1779,7 @@ function Show-TransportStatus {
         @($state.AntigravityShortcutBackups).Count
     } else { 0 }
     Write-Host ('  Mode:          {0}' -f $(if ($webOnly) { 'Web only (Google sites)' } else { 'Full (Web + Antigravity)' }))
-    Write-Host ('  Antigravity:   {0}' -f $(if ($webOnly) { 'bypassed (Web-only mode)' } elseif ($shortcutCount -gt 0) { "$shortcutCount managed shortcut(s)" } else { 'not process-routed' }))
+    Write-Host ('  Antigravity:   {0}' -f $(if ($webOnly) { 'untouched (Web-only mode)' } elseif ($shortcutCount -gt 0) { "$shortcutCount managed shortcut(s)" } else { 'not process-routed' }))
     Write-Host ('  YouTube:       {0}' -f $(if ($youtubeEnabled) { 'enabled' } else { 'disabled' }))
     $task = Get-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
     Write-Host ('  Autostart:     {0}' -f ($null -ne $task))
@@ -1819,10 +1819,11 @@ function Enable-Transport {
         Start-TransportProcess
         Test-LocalTransport -YouTubeEnabled $youtubeEnabled
         if ($WebOnly) {
-            Restore-AntigravityShortcuts -State $state
-            $state.AntigravityShortcutBackups = @()
-            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
-            Write-TransportLog INFO 'Web-only mode active: Antigravity binary patch and shortcut routing were skipped/reverted.'
+            if ($null -ne $state -and $state.PSObject.Properties.Name -contains 'AntigravityShortcutBackups' -and @($state.AntigravityShortcutBackups).Count -gt 0) {
+                Restore-AntigravityShortcuts -State $state
+                $state.AntigravityShortcutBackups = @()
+            }
+            Write-TransportLog INFO 'Web-only mode active: Antigravity binary patching and shortcut routing skipped.'
         } else {
             Set-AntigravityShortcutRouting -State $state
             Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
@@ -1847,10 +1848,12 @@ function Enable-Transport {
                 [IO.File]::WriteAllBytes($script:ConfigPath, $oldConfigBytes)
             }
             if ($null -ne $state) {
-                Restore-AntigravityShortcuts -State $state
+                if (-not $WebOnly) {
+                    Restore-AntigravityShortcuts -State $state
+                    Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
+                }
                 Restore-SystemProxyAndPolicies -State $state
             }
-            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
             Unregister-TransportTask
         }
         catch {
@@ -1888,10 +1891,11 @@ function Refresh-Transport {
         Start-TransportProcess
         Test-LocalTransport -YouTubeEnabled $youtubeEnabled
         if ($isWebOnly) {
-            Restore-AntigravityShortcuts -State $state
-            $state.AntigravityShortcutBackups = @()
-            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
-            Write-TransportLog INFO 'Web-only mode active: Antigravity binary patch and shortcut routing were skipped/reverted.'
+            if ($null -ne $state -and $state.PSObject.Properties.Name -contains 'AntigravityShortcutBackups' -and @($state.AntigravityShortcutBackups).Count -gt 0) {
+                Restore-AntigravityShortcuts -State $state
+                $state.AntigravityShortcutBackups = @()
+            }
+            Write-TransportLog INFO 'Web-only mode active: Antigravity binary patching and shortcut routing skipped.'
         } else {
             Set-AntigravityShortcutRouting -State $state
             Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null

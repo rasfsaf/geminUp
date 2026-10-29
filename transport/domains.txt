@@ -1,28 +1,40 @@
+# Google search, portal and web services
+google.com
+*.google.com
+google.*
+*.google.*
+
 # Gemini web and public AI surfaces
 gemini.google.com
 aistudio.google.com
 ai.google.dev
 makersuite.google.com
 bard.google.com
+*.google.dev
 
-# Google authentication used by Gemini
+# Google authentication and user accounts
 accounts.google.*
 consent.google.com
 myaccount.google.com
 oauth2.googleapis.com
 
-# Gemini frontend RPC and uploads
+# Google frontend RPC, media and uploads
 push.clients6.google.com
 alkalimakersuite-pa.clients6.google.com
 generativelanguage.googleapis.com
 *.googleusercontent.com
 usercontent.google.com
 
-# Shared static/runtime dependencies loaded by Gemini
+# Shared static/runtime dependencies, CDNs and APIs
 *.gstatic.com
 apis.google.com
 ogs.google.com
 www.google.com
+*.googleapis.com
+www.googleapis.com
+*.gvt1.com
+*.recaptcha.net
+recaptcha.net
 
 # Antigravity / Cloud Code Gemini transport
 antigravity.google
@@ -31,5 +43,3 @@ antigravity.google.com
 cloudcode-pa.googleapis.com
 daily-cloudcode-pa.googleapis.com
 *.cloudcode-pa.googleapis.com
-www.googleapis.com
-*.googleapis.com
