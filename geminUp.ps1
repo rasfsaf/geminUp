@@ -47,7 +47,7 @@ $script:AntigravityPatchFileNames = @(
     'language_server_windows_x64.exe'
 )
 $script:ArgonTaskName = 'geminUp Argon Gateway'
-$script:ArgonListenPort = 8083
+$script:ArgonListenPort = 8150
 $script:ArgonDir = Join-Path $script:InstallRoot 'argon'
 $script:ArgonSourceDir = Join-Path $PSScriptRoot 'src\argon'
 $script:ArgonGatewayScript = Join-Path $script:ArgonDir 'gateway.js'

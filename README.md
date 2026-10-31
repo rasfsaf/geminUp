@@ -98,8 +98,8 @@ socks5://username:password@host:port
 - **Экономия до 90% токенов:** автоматически предотвращает взрывное раздувание контекста при длительных итерациях диалога, оптимизируя объём передаваемых данных без потери сути.
 - **Полная прозрачность для аккаунта:** авторизация, проверка квот и операции с аккаунтом в Antigravity выполняются напрямую и не затрагиваются компрессором.
 - **Интеграция с MCP-памятью:** индексирует историю диалогов и обеспечивает доступ к детальным данным через встроенный MCP-сервер `jigit-memory`.
-- **100% локально и конфиденциально:** работает на `127.0.0.1:8083` без внешних сервисов, cookies и сторонних аккаунтов.
-- **Двойной API-интерфейс:** поддерживает нативный протокол Antigravity Cloud Code и OpenAI-совместимый API (`http://127.0.0.1:8083/v1`) для сторонних клиентов (Roo Code, Cline, Cursor, Continue и др.).
+- **100% локально и конфиденциально:** работает на `127.0.0.1:8150` без внешних сервисов, cookies и сторонних аккаунтов.
+- **Двойной API-интерфейс:** поддерживает нативный протокол Antigravity Cloud Code и OpenAI-совместимый API (`http://127.0.0.1:8150/v1`) для сторонних клиентов (Roo Code, Cline, Cursor, Continue и др.).
 - **Канал разработчика в Telegram:** новости, обновления и инсайты публикуются в [https://t.me/iqsklad20](https://t.me/iqsklad20).
 
 #### Подключение и использование
@@ -109,7 +109,7 @@ socks5://username:password@host:port
    - Выберите пункт `1` (`Start & Activate Jewish Tokenizer`) для запуска шлюза с автоматической маршрутизацией Antigravity или пункт `2` (`Start Proxy Only`) для запуска шлюза без маршрутизации Antigravity (в автономном режиме);
    - Перезапустите Antigravity IDE (если была включена маршрутизация).
 2. **OpenAI-совместимые клиенты (Roo Code / Cline / Cursor / OpenCode):**
-   - Base URL: `http://127.0.0.1:8083/v1`
+   - Base URL: `http://127.0.0.1:8150/v1`
    - API Key: `geminup` (любая строка)
    - Model ID: `gemini-2.5-pro` (или любая доступная модель)
 
@@ -345,8 +345,8 @@ An autonomous local context compression proxy for Google Antigravity IDE that sa
 - **Saves Up to 90% of Tokens:** automatically prevents context window explosion during extended coding iterations, eliminating redundant payload overhead while preserving conversational coherence.
 - **Transparent Account Handling:** authentication, quota monitoring, and account operations in Antigravity pass directly through without interference.
 - **MCP Memory Integration:** indexes dialogue history and provides instant on-demand retrieval through the integrated `jigit-memory` MCP server.
-- **100% Local & Confidential:** runs locally on `127.0.0.1:8083` with zero external service dependencies, zero cookies, and no third-party accounts required.
-- **Dual API Surface:** supports both native Antigravity Cloud Code protocol and standard OpenAI-compatible endpoints (`http://127.0.0.1:8083/v1`) for external coding assistants (Roo Code, Cline, Cursor, Continue, etc.).
+- **100% Local & Confidential:** runs locally on `127.0.0.1:8150` with zero external service dependencies, zero cookies, and no third-party accounts required.
+- **Dual API Surface:** supports both native Antigravity Cloud Code protocol and standard OpenAI-compatible endpoints (`http://127.0.0.1:8150/v1`) for external coding assistants (Roo Code, Cline, Cursor, Continue, etc.).
 - **Developer Telegram Channel:** announcements and updates are shared at [https://t.me/iqsklad20](https://t.me/iqsklad20).
 
 #### Setup & Usage
@@ -356,7 +356,7 @@ An autonomous local context compression proxy for Google Antigravity IDE that sa
    - Select Option `1` (`Start & Activate Jewish Tokenizer`) to run gateway with automatic Antigravity proxy routing, or Option `2` (`Start Proxy Only`) to run gateway in standalone mode without Antigravity interception;
    - Restart Antigravity IDE (if IDE routing was toggled).
 2. **OpenAI-Compatible Tools (Roo Code / Cline / Cursor / OpenCode):**
-   - Base URL: `http://127.0.0.1:8083/v1`
+   - Base URL: `http://127.0.0.1:8150/v1`
    - API Key: `geminup` (any string)
    - Model ID: `gemini-2.5-pro` (or any available model)
 

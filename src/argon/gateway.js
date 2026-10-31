@@ -55,7 +55,7 @@ CORE ENVIRONMENT AWARENESS:
 function parseArgs() {
   const args = process.argv.slice(2);
   const options = {
-    port: Number(process.env.ARGON_PORT) || 8083,
+    port: Number(process.env.ARGON_PORT) || 8150,
     host: process.env.ARGON_HOST || '127.0.0.1',
     proxy: process.env.ARGON_PROXY || 'http://127.0.0.1:8877',
     storagePath: process.env.ARGON_ACCOUNTS_FILE || null,
