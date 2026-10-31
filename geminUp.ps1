@@ -1290,6 +1290,7 @@ function Set-AntigravityArgonRouting {
         # 1. Remove environment variables
         [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'User')
         [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'Process')
+        Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
 
         # 2. Gently terminate running language_server.exe instances
         $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
@@ -3003,7 +3004,18 @@ function Show-JewishTokenizerMenu {
         $statusColor = if ($status.Listening) { 'Green' } else { 'Yellow' }
 
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
-        $isRouted = (-not [string]::IsNullOrWhiteSpace($routingEnv))
+        $hasEnv = (-not [string]::IsNullOrWhiteSpace($routingEnv))
+
+        # Isolation: Routing is strictly coupled to live proxy status.
+        # If proxy is stopped but registry env lingered, auto-purge orphaned route.
+        if (-not $status.Listening -and $hasEnv) {
+            [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'User')
+            [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'Process')
+            Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
+            $hasEnv = $false
+        }
+
+        $isRouted = $status.Listening -and $hasEnv
         $routingLabel = if ($isRouted) { "ENABLED (http://127.0.0.1:$script:ArgonListenPort)" } else { 'DISABLED (Direct to Google Cloud Code)' }
         $routingColor = if ($isRouted) { 'Green' } else { 'DarkGray' }
 
@@ -3080,7 +3092,9 @@ function Show-Menu {
         Write-Host '  7. Patch Antigravity binaries'
         Write-Host '  8. Roll back Antigravity binary patch'
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
-        $tokenizerTag = if (-not [string]::IsNullOrWhiteSpace($routingEnv)) { '[ACTIVE]' } else { '[STANDBY]' }
+        $argonStatus = Get-ArgonBridgeStatus
+        $isArgonActive = $argonStatus.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
+        $tokenizerTag = if ($isArgonActive) { '[ACTIVE]' } else { '[STANDBY]' }
         Write-Host "  9. Jewish Tokenizer: Context Compression Proxy $tokenizerTag"
         Write-Host '  0. Exit'
         Write-Host ''
