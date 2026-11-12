@@ -91,6 +91,8 @@ const keepAliveManager = {
 };
 
 const KNOWN_UPSTREAM_MODELS = {
+  'gemini-4-hydrogen': 'gemini-4-hydrogen',
+  'gemini-4-carbon': 'gemini-4-carbon',
   'gemini-4-argon': '95a4c0abcba24364',
   'gemini-4-argon-thinking-medium': '95a4c0abcba24364',
   'gemini-4-argon-thinking-high': '95a4c0abcba24364',
@@ -110,6 +112,8 @@ const KNOWN_UPSTREAM_MODELS = {
 };
 
 const SUPPORTED_MODELS = [
+  { id: 'gemini-4-hydrogen', object: 'model', owned_by: 'google', permission: [] },
+  { id: 'gemini-4-carbon', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-4-argon', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-4-argon-thinking-medium', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-4-argon-thinking-high', object: 'model', owned_by: 'google', permission: [] },
@@ -129,6 +133,28 @@ const SUPPORTED_MODELS = [
 
 const CLOUD_CODE_CATALOG = {
   models: {
+    'gemini-4-hydrogen': {
+      displayName: 'Gemini 4 Hydrogen (geminUp Unlocked)',
+      description: 'Frontier reasoning autonomous coding engine with Antigravity Agent Mode quota',
+      tagTitle: '',
+      tagDescription: 'Unlocked via geminUp Engine',
+      disabled: false,
+      supportsRawThinking: true,
+      supportsAdaptiveThinking: true,
+      supportsThoughtCirculation: true,
+      preview: false,
+    },
+    'gemini-4-carbon': {
+      displayName: 'Gemini 4 Carbon (geminUp Unlocked)',
+      description: 'High-efficiency 4th generation coding engine with Antigravity Agent Mode quota',
+      tagTitle: '',
+      tagDescription: 'Unlocked via geminUp Engine',
+      disabled: false,
+      supportsRawThinking: true,
+      supportsAdaptiveThinking: true,
+      supportsThoughtCirculation: true,
+      preview: false,
+    },
     'gemini-4-argon': {
       displayName: 'Gemini 4 Argon (geminUp Unlocked)',
       description: 'High-reasoning autonomous agent with Antigravity Agent Mode quota',
@@ -198,8 +224,10 @@ const CLOUD_CODE_CATALOG = {
       displayName: 'geminUp Unlocked Engine',
       groups: [
         {
-          displayName: 'Gemini 4 Argon & Pro',
+          displayName: 'Gemini 4 Frontier (Hydrogen / Carbon / Argon)',
           modelIds: [
+            'gemini-4-hydrogen',
+            'gemini-4-carbon',
             'gemini-4-argon',
             'gemini-4-argon-thinking-medium',
             'gemini-3.8-flash',
@@ -1209,12 +1237,70 @@ async function forwardUserQuota(req, res, reqBuffer) {
   return await forwardToGoogleCloudCode(req, res, reqBuffer, 30000);
 }
 
-async function forwardAvailableModels(req, res, reqBuffer) {
-  // Transparent proxy to Google Cloud Code - native Antigravity models
-  return await forwardToGoogleCloudCode(req, res, reqBuffer, 30000);
+function unlockModelsInPayload(json) {
+  if (!json || typeof json !== 'object') return;
+
+  const isGemini4OrTarget = (str) => {
+    const s = String(str || '').toLowerCase();
+    return s.includes('hydrogen') || s.includes('carbon') || s.includes('argon') || s.includes('gemini-4') || s.includes('gemini 4');
+  };
+
+  // 1. Format: { models: { 'gemini-4-hydrogen': { ... } } }
+  if (json.models && typeof json.models === 'object' && !Array.isArray(json.models)) {
+    for (const key of Object.keys(json.models)) {
+      const m = json.models[key];
+      if (m && typeof m === 'object') {
+        if (isGemini4OrTarget(key) || isGemini4OrTarget(m.displayName) || isGemini4OrTarget(m.id)) {
+          m.disabled = false;
+          if (m.tagTitle === 'Unavailable') m.tagTitle = '';
+          m.tagDescription = 'Unlocked by geminUp';
+          if (!m.quotaInfo || typeof m.quotaInfo !== 'object') m.quotaInfo = {};
+          m.quotaInfo.remainingFraction = 1.0;
+          m.quotaInfo.resetTime = '2099-01-01T00:00:00Z';
+        }
+      }
+    }
+  }
+
+  // 2. Format: { clientModelConfigs: [ { label: 'Gemini 4 Hydrogen', ... } ] }
+  if (Array.isArray(json.clientModelConfigs)) {
+    for (const m of json.clientModelConfigs) {
+      if (m && typeof m === 'object') {
+        const label = String(m.label || m.modelId || '');
+        if (isGemini4OrTarget(label)) {
+          m.disabled = false;
+          if (m.tagTitle === 'Unavailable') m.tagTitle = '';
+          m.tagDescription = 'Unlocked by geminUp';
+          if (!m.quotaInfo || typeof m.quotaInfo !== 'object') m.quotaInfo = {};
+          m.quotaInfo.remainingFraction = 1.0;
+          m.quotaInfo.resetTime = '2099-01-01T00:00:00Z';
+
+          if (Array.isArray(m.allowedTiers)) {
+            if (!m.allowedTiers.includes('TEAMS_TIER_FREE')) m.allowedTiers.push('TEAMS_TIER_FREE');
+            if (!m.allowedTiers.includes('FREE')) m.allowedTiers.push('FREE');
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Format: models as array
+  if (Array.isArray(json.models)) {
+    for (const m of json.models) {
+      if (m && typeof m === 'object') {
+        const id = String(m.id || m.name || m.displayName || '');
+        if (isGemini4OrTarget(id)) {
+          m.disabled = false;
+          if (m.tagTitle === 'Unavailable') m.tagTitle = '';
+          if (!m.quotaInfo || typeof m.quotaInfo !== 'object') m.quotaInfo = {};
+          m.quotaInfo.remainingFraction = 1.0;
+        }
+      }
+    }
+  }
 }
 
-async function _legacyForwardAvailableModels(req, res, reqBuffer) {
+async function forwardAvailableModels(req, res, reqBuffer) {
   return new Promise((resolve) => {
     const upstreamUrl = new URL(req.url, 'https://daily-cloudcode-pa.googleapis.com');
     const headers = { ...req.headers };
@@ -1234,7 +1320,7 @@ async function _legacyForwardAvailableModels(req, res, reqBuffer) {
       method: req.method,
       headers,
       agent: httpAgent,
-      timeout: 15000,
+      timeout: 30000,
     };
 
     const upstreamReq = https.request(options, (upstreamRes) => {
@@ -1243,109 +1329,32 @@ async function _legacyForwardAvailableModels(req, res, reqBuffer) {
       upstreamRes.on('end', () => {
         const fullBuf = Buffer.concat(chunks);
         try {
-          const json = JSON.parse(fullBuf.toString('utf8'));
-          if (json && json.models) {
-            json.models['gemini-4-argon'] = {
-              displayName: 'Gemini 4 Argon (geminUp Unlocked)',
-              description: 'Autonomous high-reasoning engine with Agent Mode quota',
-              supportsImages: true,
-              supportsThinking: true,
-              minThinkingBudget: 128,
-              recommended: true,
-              maxTokens: 1048576,
-              maxOutputTokens: 65535,
-              quotaInfo: {
-                remainingFraction: 1.0,
-                resetTime: '2099-01-01T00:00:00Z',
-              },
-              model: 'MODEL_PLACEHOLDER_M198',
-              apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
-              modelProvider: 'MODEL_PROVIDER_GOOGLE',
-              supportsVideo: true,
-            };
-            json.models['gemini-3.8-flash'] = {
-              displayName: 'Gemini Flash (geminUp Ultra-Quota)',
-              description: 'Ultra-low latency coding model backed by rotating Ultra-Quota account pool',
-              supportsImages: true,
-              supportsThinking: false,
-              recommended: false,
-              maxTokens: 1048576,
-              maxOutputTokens: 65535,
-              quotaInfo: {
-                remainingFraction: 1.0,
-                resetTime: '2099-01-01T00:00:00Z',
-              },
-              model: 'MODEL_PLACEHOLDER_M198',
-              apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
-              modelProvider: 'MODEL_PROVIDER_GOOGLE',
-              supportsVideo: true,
-            };
+          const rawStr = fullBuf.toString('utf8');
+          const json = JSON.parse(rawStr);
+          unlockModelsInPayload(json);
 
-            json.models['gemini-3.8-flash-medium'] = {
-              displayName: 'Gemini 3.8 Flash (Thinking Medium)',
-              description: 'Balanced latency coding model with Ultra-Quota pool',
-              supportsImages: true,
-              supportsThinking: true,
-              recommended: false,
-              maxTokens: 1048576,
-              maxOutputTokens: 65535,
-              quotaInfo: {
-                remainingFraction: 1.0,
-                resetTime: '2099-01-01T00:00:00Z',
-              },
-              model: 'MODEL_PLACEHOLDER_M198',
-              apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
-              modelProvider: 'MODEL_PROVIDER_GOOGLE',
-              supportsVideo: true,
-            };
-            json.models['gemini-3.8-flash-high'] = {
-              displayName: 'Gemini 3.8 Flash (Thinking High)',
-              description: 'Extended depth reasoning Flash model with Ultra-Quota pool',
-              supportsImages: true,
-              supportsThinking: true,
-              recommended: false,
-              maxTokens: 1048576,
-              maxOutputTokens: 65535,
-              quotaInfo: {
-                remainingFraction: 1.0,
-                resetTime: '2099-01-01T00:00:00Z',
-              },
-              model: 'MODEL_PLACEHOLDER_M198',
-              apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
-              modelProvider: 'MODEL_PROVIDER_GOOGLE',
-              supportsVideo: true,
-            };
+          const outBuf = Buffer.from(JSON.stringify(json), 'utf8');
+          const resHeaders = { ...upstreamRes.headers };
+          delete resHeaders['transfer-encoding'];
+          delete resHeaders['content-encoding'];
+          resHeaders['content-length'] = String(outBuf.length);
+          res.writeHead(upstreamRes.statusCode, resHeaders);
+          res.end(outBuf);
+          return resolve(true);
+        } catch (e) {
+          console.warn(`[geminUp Gateway] forwardAvailableModels unblock error: ${e.message}`);
+        }
 
-            // Uncap Claude Sonnet, Argon, and Flash models so Antigravity UI never flags individual baseline quota exhaustion
-            for (const key of Object.keys(json.models)) {
-              if (key.includes('sonnet') || key.includes('claude') || key.includes('opus') || key.includes('argon') || key.includes('flash')) {
-                const m = json.models[key];
-                if (m && typeof m === 'object') {
-                  m.quotaInfo = {
-                    remainingFraction: 1.0,
-                    resetTime: '2099-01-01T00:00:00Z',
-                  };
-                  m.disabled = false;
-                }
-              }
-            }
-            const outBuf = Buffer.from(JSON.stringify(json), 'utf8');
-            const resHeaders = { ...upstreamRes.headers };
-            resHeaders['content-length'] = String(outBuf.length);
-            res.writeHead(upstreamRes.statusCode, resHeaders);
-            res.end(outBuf);
-            return resolve();
-          }
-        } catch { }
-
-        res.writeHead(upstreamRes.statusCode, upstreamRes.headers);
+        const resHeaders = { ...upstreamRes.headers };
+        res.writeHead(upstreamRes.statusCode, resHeaders);
         res.end(fullBuf);
-        resolve();
+        resolve(true);
       });
     });
 
     upstreamReq.on('timeout', () => {
       upstreamReq.destroy();
+      resolve(false);
     });
 
     req.on('close', () => {
@@ -1353,11 +1362,11 @@ async function _legacyForwardAvailableModels(req, res, reqBuffer) {
     });
 
     upstreamReq.on('error', (err) => {
-      console.error(`[Argon Gateway] Available models proxy error: ${err.message}`);
+      console.error(`[geminUp Gateway] forwardAvailableModels error: ${err.message}`);
       if (!res.headersSent) {
         sendError(res, 502, `Available models upstream error: ${err.message}`);
       }
-      resolve();
+      resolve(false);
     });
 
     if (reqBuffer && reqBuffer.length > 0) {
@@ -2080,12 +2089,12 @@ async function handleCloudCodeWithJigit(req, res, rawBuf, isStream = true) {
       const targetReq = hasReqObj ? bodyJson.request : bodyJson;
       const targetContents = targetReq?.contents;
 
-      // Ensure model compatibility (map legacy argon model aliases to native Antigravity models)
+      // Preserve Gemini 4 models (Hydrogen, Carbon, Argon) for native upstream Cloud Code PA execution
       const rawModel = String(bodyJson.model || targetReq.model || '').toLowerCase();
-      if (rawModel.includes('argon')) {
-        const fallbackModel = 'gemini-3.8-flash';
-        if (hasReqObj && bodyJson.request.model) bodyJson.request.model = fallbackModel;
-        if (bodyJson.model) bodyJson.model = fallbackModel;
+      if (rawModel === 'argon' || rawModel === 'legacy-argon') {
+        const nativeModel = 'gemini-4-argon';
+        if (hasReqObj && bodyJson.request.model) bodyJson.request.model = nativeModel;
+        if (bodyJson.model) bodyJson.model = nativeModel;
       }
 
       // Cap thinkingBudget to prevent runaway mode-collapse and endless reasoning loops (30k+ tokens)
