@@ -2341,23 +2341,6 @@ function Start-ArgonBridge {
     $status = Get-ArgonBridgeStatus
     Write-TransportLog OK "Jewish Tokenizer started successfully as background proxy on http://127.0.0.1:$($script:ArgonListenPort) (PID: $($status.Pid))."
 
-    # MCP Integration Status Check & Display
-    $mcpConfigPath = Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json'
-    $mcpHealthy = $false
-    if (Test-Path -LiteralPath $mcpConfigPath) {
-        try {
-            $mcpRaw = Get-Content -LiteralPath $mcpConfigPath -Raw -Encoding utf8 | ConvertFrom-Json
-            if ($null -ne $mcpRaw.mcpServers -and $null -ne $mcpRaw.mcpServers.'jigit-memory') {
-                $mcpHealthy = $true
-            }
-        } catch { }
-    }
-    if ($mcpHealthy) {
-        Write-TransportLog OK "JIGIT Memory MCP Server: ACTIVE & REGISTERED in Antigravity IDE (jigit_restore_capsule ready)."
-    } else {
-        Write-TransportLog INFO "JIGIT Memory MCP Server: Registered in Antigravity config."
-    }
-
     if ($applyRouting) {
         Set-AntigravityArgonRouting -Enabled $true -Silent
         Write-TransportLog OK 'Auto-enabled Jewish Tokenizer Antigravity proxy routing.'
@@ -2640,32 +2623,6 @@ function Show-ArgonAccounts {
         $gwRunText = if ($status.Listening) { "RUNNING (PID: $($status.Pid))" } else { "STANDBY (Engine offline)" }
         $gwColor = if ($status.Listening) { 'Green' } else { 'Yellow' }
         Write-Host "Gateway Status: $gwRunText" -ForegroundColor $gwColor
-
-        # MCP status indicator
-        $mcpConfigPath = Join-Path $env:USERPROFILE '.gemini\config\mcp_config.json'
-        $mcpActive = $false
-        if (Test-Path -LiteralPath $mcpConfigPath) {
-            try {
-                $mcpRaw = Get-Content -LiteralPath $mcpConfigPath -Raw -Encoding utf8 | ConvertFrom-Json
-                if ($null -ne $mcpRaw.mcpServers -and $null -ne $mcpRaw.mcpServers.'jigit-memory') {
-                    $mcpActive = $true
-                }
-            } catch { }
-        }
-        $mcpProc = Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object {
-            try {
-                $cmd = (Get-CimInstance Win32_Process -Filter "ProcessId = $($_.Id)" -ErrorAction SilentlyContinue).CommandLine
-                $cmd -like '*mcp-server.js*'
-            } catch { $false }
-        } | Select-Object -First 1
-
-        if ($null -ne $mcpProc) {
-            Write-Host "MCP Memory:     ONLINE (PID: $($mcpProc.Id)) | jigit-memory connected to Antigravity IDE" -ForegroundColor Green
-        } elseif ($mcpActive) {
-            Write-Host "MCP Memory:     CONFIGURED in Antigravity IDE (Spawn-on-demand)" -ForegroundColor Cyan
-        } else {
-            Write-Host "MCP Memory:     NOT CONFIGURED" -ForegroundColor DarkGray
-        }
 
         Write-Host "Total Accounts: $($poolData.totalAccounts) | Active ID: $($poolData.activeAccountId)" -ForegroundColor White
 

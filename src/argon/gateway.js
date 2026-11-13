@@ -29,10 +29,8 @@ const {
   runJigitPipeline,
   enforceJigitBudget,
 } = require('./jigit-engine');
-const {
-  setActiveConversation,
-} = require('./capsule-store');
-const { ensureMcpRegistered } = require('./mcp-registration');
+// MCP and Capsule logic removed.
+
 
 const ANTIGRAVITY_IDE_SYSTEM_PROMPT = `# Role & Environment: Antigravity IDE Autonomous Pair Programmer
 You are Antigravity, an expert Principal Software Engineer and autonomous coding assistant operating directly inside the Google Antigravity IDE workspace.
@@ -44,10 +42,8 @@ CORE ENVIRONMENT AWARENESS:
 3. Proactive Execution:
    - When asked to inspect, debug, or write code, call 'read_file', 'edit_file', or 'write_file'.
    - When asked to check git status, test scripts, or run background processes, call 'run_command'.
-4. JIGIT 2-Turn Context Architecture & Memory Restoration:
-   - Recent 2 turns remain 100% pristine.
-   - Older turns, long outputs, and historical agent responses are archived as \`[JIGIT Capsule: <desc> (<bytes> B; capsule=jigit-xxxxx). Use call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={'capsule_id': 'jigit-xxxxx'})]\`.
-   - If you need full, untruncated original content, invoke: call_mcp_tool(ServerName='jigit-memory', ToolName='jigit_restore_capsule', Arguments={'capsule_id': 'jigit-xxxxx'}).
+4. Context Optimization:
+   - Recent turns remain pristine. Intermediate tool scratchpads and redundant repetition loops are pruned automatically.
 5. Tool Calling Syntax:
    Whenever an action is needed, output a \`\`\`tool_call block immediately so the IDE runtime executes it without delay.`;
 
@@ -426,12 +422,10 @@ let jigitEngine = require('./jigit-engine');
 function hotReloadJigitModules() {
   const modulesToReload = [
     './jigit-engine',
-    './capsule-store',
-    './jigit-logger',
+    '../context/reagent-antigravity',
     './wire-format',
     './stream-parser',
     './quota',
-    './mcp-registration',
   ];
   const reloaded = [];
   for (const modName of modulesToReload) {
@@ -2067,9 +2061,7 @@ function extractConversationId(bodyJson, rawStr) {
  * JIGIT-Powered Antigravity Cloud Code Pipeline
  * Transparent proxy to Antigravity's official Google Cloud Code backend (https://daily-cloudcode-pa.googleapis.com).
  * Uses native Antigravity authorization headers (Bearer tokens from the IDE) without Google account cookies.
- * Intercepts conversation turns and compresses large tool outputs (read_file, run_command, logs) into capsules,
- * cutting token consumption by 70-90% while keeping full context restorable via MCP jigit_restore_capsule.
- * Scopes memory capsules strictly to the active conversation/chat session.
+ * Optimizes prompt history by pruning completed tool scratchpads and repetitive reasoning loops.
  */
 async function handleCloudCodeWithJigit(req, res, rawBuf, isStream = true) {
   let optimizedBuf = rawBuf;
@@ -2081,9 +2073,6 @@ async function handleCloudCodeWithJigit(req, res, rawBuf, isStream = true) {
       dumpDebugPayload('handleCloudCodeWithJigit', req, bodyJson, rawBuf);
 
       const conversationId = extractConversationId(bodyJson, raw);
-      if (conversationId) {
-        setActiveConversation(conversationId);
-      }
 
       const hasReqObj = bodyJson && typeof bodyJson.request === 'object' && bodyJson.request !== null;
       const targetReq = hasReqObj ? bodyJson.request : bodyJson;
@@ -2301,18 +2290,6 @@ const server = http.createServer({ maxHeaderSize: 131072 }, async (req, res) => 
 });
 
 if (require.main === module) {
-  // Ensure Antigravity MCP memory registration (checks and registers once on startup)
-  try {
-    const mcpStatus = ensureMcpRegistered();
-    if (mcpStatus.registered) {
-      console.info(`[Argon Gateway] MCP Integration: ${mcpStatus.reason}`);
-    } else {
-      console.info(`[Argon Gateway] MCP Integration: Active and healthy (${mcpStatus.reason})`);
-    }
-  } catch (err) {
-    console.warn(`[Argon Gateway] MCP Integration notice: ${err.message}`);
-  }
-
   server.listen(config.port, config.host, () => {
     console.info(`[geminUp JIGIT Gateway] Listening on http://${config.host}:${config.port} (Proxy: ${config.proxy || 'direct'})`);
     console.info(`[geminUp JIGIT Gateway] Mode: Native Antigravity Endpoints + JIGIT Engine Token Saver (ARGON Account Pool Disabled)`);

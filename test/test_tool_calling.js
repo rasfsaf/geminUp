@@ -172,3 +172,4 @@ assert(generatedPrompt.trim().endsWith('Assistant:'), 'Prompt must end with Assi
 console.log('  -> PASS: Tool responses correctly labeled as User (Tool Result) and prompt ends with Assistant: cue.');
 
 console.log('\n>>> ALL 4 EXTENDED TOOL CALLING TESTS PASSED SUCCESSFULLY! <<<');
+process.exit(0);

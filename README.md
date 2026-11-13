@@ -97,7 +97,7 @@ socks5://username:password@host:port
 
 - **Экономия до 90% токенов:** автоматически предотвращает взрывное раздувание контекста при длительных итерациях диалога, оптимизируя объём передаваемых данных без потери сути.
 - **Полная прозрачность для аккаунта:** авторизация, проверка квот и операции с аккаунтом в Antigravity выполняются напрямую и не затрагиваются компрессором.
-- **Интеграция с MCP-памятью:** индексирует историю диалогов и обеспечивает доступ к детальным данным через встроенный MCP-сервер `jigit-memory`.
+- **Контекстный прунинг на лету:** оптимизирует историю диалогов и удаляет отработанный мусор без раздувания контекста.
 - **100% локально и конфиденциально:** работает на `127.0.0.1:8150` без внешних сервисов, cookies и сторонних аккаунтов.
 - **Двойной API-интерфейс:** поддерживает нативный протокол Antigravity Cloud Code и OpenAI-совместимый API (`http://127.0.0.1:8150/v1`) для сторонних клиентов (Roo Code, Cline, Cursor, Continue и др.).
 - **Канал разработчика в Telegram:** новости, обновления и инсайты публикуются в [https://t.me/iqsklad20](https://t.me/iqsklad20).
@@ -344,7 +344,7 @@ An autonomous local context compression proxy for Google Antigravity IDE that sa
 
 - **Saves Up to 90% of Tokens:** automatically prevents context window explosion during extended coding iterations, eliminating redundant payload overhead while preserving conversational coherence.
 - **Transparent Account Handling:** authentication, quota monitoring, and account operations in Antigravity pass directly through without interference.
-- **MCP Memory Integration:** indexes dialogue history and provides instant on-demand retrieval through the integrated `jigit-memory` MCP server.
+- **On-the-fly Context Pruning:** prunes completed scratchpads and redundant loops in dialogue history without external dependencies.
 - **100% Local & Confidential:** runs locally on `127.0.0.1:8150` with zero external service dependencies, zero cookies, and no third-party accounts required.
 - **Dual API Surface:** supports both native Antigravity Cloud Code protocol and standard OpenAI-compatible endpoints (`http://127.0.0.1:8150/v1`) for external coding assistants (Roo Code, Cline, Cursor, Continue, etc.).
 - **Developer Telegram Channel:** announcements and updates are shared at [https://t.me/iqsklad20](https://t.me/iqsklad20).
