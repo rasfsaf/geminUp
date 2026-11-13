@@ -1122,10 +1122,12 @@ function getRedirectConfig() {
         redirectFlashToPool: Boolean(data.redirectFlashToPool),
         passVisionToCloudCode: Boolean(data.passVisionToCloudCode),
         failClosed: data.failClosed !== false,
+        unlockOnly: Boolean(data.unlockOnly),
+        tokenizerEnabled: data.tokenizerEnabled !== false && !data.unlockOnly,
       };
     }
   } catch { }
-  return { enabled: true, redirectFlashToPool: false, passVisionToCloudCode: true, failClosed: true };
+  return { enabled: true, redirectFlashToPool: false, passVisionToCloudCode: true, failClosed: true, unlockOnly: false, tokenizerEnabled: true };
 }
 
 // Transparent upstream proxy to real Google Cloud Code endpoint for metadata & handshake
@@ -2217,10 +2219,14 @@ const server = http.createServer({ maxHeaderSize: 131072 }, async (req, res) => 
     }
   }
 
-  // Antigravity Cloud Code Protocol: streamGenerateContent / generateContent (JIGIT Token Saver Pipeline)
+  // Antigravity Cloud Code Protocol: streamGenerateContent / generateContent (JIGIT Token Saver Pipeline or Direct Forward)
   if (req.method === 'POST' && (pathname === '/v1internal:streamGenerateContent' || pathname === '/v1internal:generateContent' || pathname.endsWith(':streamGenerateContent') || pathname.endsWith(':generateContent'))) {
     try {
       const rawBuf = await readRawBody();
+      const redirectCfg = getRedirectConfig();
+      if (redirectCfg.unlockOnly || !redirectCfg.tokenizerEnabled) {
+        return await forwardToGoogleCloudCode(req, res, rawBuf, 300000);
+      }
       const isStream = parsedUrl.searchParams.get('alt') === 'sse' || pathname.includes('streamGenerateContent');
       return await handleCloudCodeWithJigit(req, res, rawBuf, isStream);
     } catch (err) {

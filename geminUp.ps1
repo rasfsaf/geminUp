@@ -5,6 +5,7 @@ param(
         'jewish-tokenizer', 'tokenizer-menu', 'tokenizer-enable', 'tokenizer-start', 'tokenizer-start-noroute',
         'tokenizer-stop', 'tokenizer-status', 'tokenizer-install', 'tokenizer-uninstall', 'tokenizer-rebuild',
         'tokenizer-route', 'tokenizer-unroute', 'tokenizer-toggle-routing',
+        'model-unlocker', 'unlocker-menu', 'unlocker-enable', 'unlocker-disable', 'unlocker-start', 'unlocker-stop',
         'argon', 'argon-install', 'argon-uninstall', 'argon-start', 'argon-start-noroute', 'argon-standalone',
         'argon-stop', 'argon-status', 'argon-test', 'argon-clean', 'argon-enable-routing', 'argon-disable-routing',
         'argon-toggle-routing', 'argon-accounts', 'argon-cookie', 'argon-account', 'argon-menu',
@@ -1194,17 +1195,72 @@ function Set-VisionRedirectState {
     $cfgFile = Join-Path $script:ArgonDir 'redirect-config.json'
     $currentSonnet = Get-SonnetRedirectState
     $currentFlash = Get-FlashRedirectState
+    $currentUnlockOnly = Get-ModelUnlockerOnlyState
     $obj = @{
         redirectSonnetToArgon = $currentSonnet
         redirectFlashToPool = $currentFlash
         passVisionToCloudCode = $Enabled
         targetModel = 'claude-sonnet-4-6'
         failClosed = $true
+        unlockOnly = $currentUnlockOnly
+        tokenizerEnabled = (-not $currentUnlockOnly)
         updatedAt = (Get-Date).ToString('o')
     }
     $json = ConvertTo-Json -InputObject $obj -Compress
     [System.IO.File]::WriteAllText($cfgFile, $json, [System.Text.Encoding]::UTF8)
     return $Enabled
+}
+
+function Get-ModelUnlockerOnlyState {
+    $cfgFile = Join-Path $script:ArgonDir 'redirect-config.json'
+    if (Test-Path -LiteralPath $cfgFile) {
+        try {
+            $data = Get-Content -LiteralPath $cfgFile -Raw -Encoding utf8 | ConvertFrom-Json
+            if ($data.PSObject.Properties.Name -contains 'unlockOnly') {
+                return [bool]$data.unlockOnly
+            }
+        } catch { }
+    }
+    return $false
+}
+
+function Set-ModelUnlockerConfig {
+    param([bool]$UnlockOnly)
+    $cfgFile = Join-Path $script:ArgonDir 'redirect-config.json'
+    $currentSonnet = Get-SonnetRedirectState
+    $currentFlash = Get-FlashRedirectState
+    $currentVision = Get-VisionRedirectState
+    $obj = @{
+        redirectSonnetToArgon = $currentSonnet
+        redirectFlashToPool = $currentFlash
+        passVisionToCloudCode = $currentVision
+        targetModel = 'claude-sonnet-4-6'
+        failClosed = $true
+        unlockOnly = $UnlockOnly
+        tokenizerEnabled = (-not $UnlockOnly)
+        updatedAt = (Get-Date).ToString('o')
+    }
+    $json = ConvertTo-Json -InputObject $obj -Compress
+    $cfgDir = [System.IO.Path]::GetDirectoryName($cfgFile)
+    if (-not (Test-Path -LiteralPath $cfgDir)) { New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($cfgFile, $json, [System.Text.Encoding]::UTF8)
+    return $UnlockOnly
+}
+
+function Enable-ModelUnlocker {
+    Set-ModelUnlockerConfig -UnlockOnly $true | Out-Null
+    Start-ArgonBridge
+    Set-AntigravityArgonRouting -Enabled
+    Write-TransportLog OK 'Gemini 4 Model Unlocker: ENABLED (Jewish Tokenizer: DISABLED).'
+    Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
+    Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active clickable buttons.' -ForegroundColor Green
+}
+
+function Disable-ModelUnlocker {
+    Set-ModelUnlockerConfig -UnlockOnly $false | Out-Null
+    Set-AntigravityArgonRouting -Enabled:$false
+    Stop-ArgonBridge
+    Write-TransportLog OK 'Gemini 4 Model Unlocker: DISABLED (Direct to Google Cloud Code).'
 }
 
 function Switch-AntigravityVisionRouting {
@@ -3009,14 +3065,62 @@ function Show-JewishTokenizerMenu {
         $sub = Read-Host 'Select 0-6'
         try {
             switch ($sub) {
-                '1' { Start-ArgonBridge; Start-Sleep -Seconds 2; break }
-                '2' { Start-ArgonBridge -NoRouting; Start-Sleep -Seconds 2; break }
+                '1' { Set-ModelUnlockerConfig -UnlockOnly $false | Out-Null; Start-ArgonBridge; Start-Sleep -Seconds 2; break }
+                '2' { Set-ModelUnlockerConfig -UnlockOnly $false | Out-Null; Start-ArgonBridge -NoRouting; Start-Sleep -Seconds 2; break }
                 '3' { Stop-ArgonBridge; Start-Sleep -Seconds 2; break }
                 '4' { Switch-AntigravityArgonRouting; Start-Sleep -Seconds 2; break }
                 '5' { Test-JewishTokenizer; Read-Host 'Press Enter to continue'; break }
                 '6' { Clean-JewishTokenizerCapsules; Read-Host 'Press Enter to continue'; break }
                 '0' { return }
                 default { Write-TransportLog WARN 'Enter 0 through 6.'; Start-Sleep -Seconds 2; continue }
+            }
+        }
+        catch {
+            Write-TransportLog ERROR $_.Exception.Message
+            Start-Sleep -Seconds 2
+        }
+    }
+}
+
+function Show-ModelUnlockerMenu {
+    while ($true) {
+        Clear-Host
+        $status = Get-ArgonBridgeStatus
+        $statusLabel = if ($status.Listening) { "RUNNING (PID: $($status.Pid))" } else { 'STOPPED' }
+        $statusColor = if ($status.Listening) { 'Green' } else { 'Yellow' }
+
+        $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
+        $hasEnv = (-not [string]::IsNullOrWhiteSpace($routingEnv))
+        $isUnlockOnly = Get-ModelUnlockerOnlyState
+
+        $isRouted = $status.Listening -and $hasEnv -and $isUnlockOnly
+        $routingLabel = if ($isRouted) { "ENABLED (http://127.0.0.1:$script:ArgonListenPort)" } else { 'DISABLED' }
+        $routingColor = if ($isRouted) { 'Green' } else { 'DarkGray' }
+
+        Write-Host '==================================================' -ForegroundColor Cyan
+        Write-Host '  Gemini 4 Model Unlocker (Native UI Activation)   ' -ForegroundColor Cyan
+        Write-Host '  Unlocks: Gemini 4 Hydrogen, Carbon, Argon        ' -ForegroundColor Magenta
+        Write-Host '==================================================' -ForegroundColor Cyan
+        Write-Host -NoNewline '  Gateway Proxy:     '
+        Write-Host $statusLabel -ForegroundColor $statusColor
+        Write-Host -NoNewline '  Unlocker Route:    '
+        Write-Host $routingLabel -ForegroundColor $routingColor
+        Write-Host '  Mode:              Pure Model Unlocker (100% Raw Prompts, Zero Compression)' -ForegroundColor Green
+        Write-Host '  Upstream Backend:  https://daily-cloudcode-pa.googleapis.com' -ForegroundColor White
+        Write-Host "  Proxy Endpoint:    http://127.0.0.1:$script:ArgonListenPort" -ForegroundColor DarkGray
+        Write-Host ''
+        Write-Host '  1. Start & Activate Model Unlocker (Unlocks Gemini 4 in Antigravity UI)'
+        Write-Host '  2. Stop & Deactivate Model Unlocker (Revert to direct Cloud Code)'
+        Write-Host '  0. Return to main menu'
+        Write-Host ''
+
+        $sub = Read-Host 'Select 0-2'
+        try {
+            switch ($sub) {
+                '1' { Enable-ModelUnlocker; Start-Sleep -Seconds 2; break }
+                '2' { Disable-ModelUnlocker; Start-Sleep -Seconds 2; break }
+                '0' { return }
+                default { Write-TransportLog WARN 'Enter 0, 1 or 2.'; Start-Sleep -Seconds 2; continue }
             }
         }
         catch {
@@ -3050,12 +3154,15 @@ function Show-Menu {
         Write-Host '  8. Roll back Antigravity binary patch'
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
         $argonStatus = Get-ArgonBridgeStatus
+        $isUnlockOnly = Get-ModelUnlockerOnlyState
         $isArgonActive = $argonStatus.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
-        $tokenizerTag = if ($isArgonActive) { '[ACTIVE]' } else { '[STANDBY]' }
+        $tokenizerTag = if ($isArgonActive -and (-not $isUnlockOnly)) { '[ACTIVE]' } else { '[STANDBY]' }
+        $unlockerTag = if ($isArgonActive -and $isUnlockOnly) { '[ACTIVE]' } else { '[STANDBY]' }
         Write-Host "  9. Jewish Tokenizer: Context Compression Proxy $tokenizerTag"
+        Write-Host " 10. Gemini 4 Model Unlocker: UI Activation (No Compression) $unlockerTag"
         Write-Host '  0. Exit'
         Write-Host ''
-        $selection = Read-Host 'Select 1-9 (or "web", 0 to exit)'
+        $selection = Read-Host 'Select 1-10 (or "web", 0 to exit)'
         try {
             switch ($selection) {
                 '1' {
@@ -3103,8 +3210,9 @@ function Show-Menu {
                 '7' { Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null; break }
                 '8' { Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null; break }
                 '9' { Show-JewishTokenizerMenu; break }
+                '10' { Show-ModelUnlockerMenu; break }
                 { $_ -in '0', 'q', 'exit' } { return }
-                default { Write-TransportLog WARN 'Enter 1-9 (or "web", 0 to exit).'; Start-Sleep -Seconds 2; continue }
+                default { Write-TransportLog WARN 'Enter 1-10 (or "web", 0 to exit).'; Start-Sleep -Seconds 2; continue }
             }
         }
         catch {
@@ -3227,6 +3335,15 @@ try {
         }
         'argon-test' {
             Test-ArgonGatewayRoute
+        }
+        { $_ -in @('model-unlocker', 'unlocker-menu') } {
+            Show-ModelUnlockerMenu
+        }
+        { $_ -in @('unlocker-enable', 'unlocker-start') } {
+            Enable-ModelUnlocker
+        }
+        { $_ -in @('unlocker-disable', 'unlocker-stop') } {
+            Disable-ModelUnlocker
         }
     }
 }
