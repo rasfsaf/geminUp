@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('menu', 'enable', 'enable-web', 'web', 'switch-mode', 'change', 'refresh', 'disable', 'status', 'watchdog', 'youtube',
         'antigravity-patch', 'antigravity-rollback',
@@ -1253,37 +1253,73 @@ function Set-ModelUnlockerConfig {
     return $UnlockOnly
 }
 
+function Test-AntigravityBinaryPatchApplied {
+    $targets = @(Get-AntigravityPatchTargets)
+    if ($targets.Count -eq 0) { $targets = @(Read-AntigravityPatchTargets) }
+    if ($targets.Count -eq 0) { return $false }
+    foreach ($file in $targets) {
+        if (Test-Path -LiteralPath $file.FullName) {
+            try {
+                $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+                $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $script:AntigravityPatchTo)
+                if ($hits.Count -gt 0) { return $true }
+            } catch { }
+        }
+    }
+    return $false
+}
+
 function Enable-ModelUnlocker {
     Set-ModelUnlockerConfig -UnlockOnly $true | Out-Null
     
-    # 1. Apply app.asar hook so process.env.ARGON_ENDPOINT is respected
+    # 1. Sync latest gateway scripts if present
+    if (Test-Path -LiteralPath $script:ArgonSourceDir) {
+        Get-ChildItem -LiteralPath $script:ArgonSourceDir -Filter '*.js' | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $script:ArgonDir -Force
+        }
+    }
+
+    # 2. Apply app.asar hook so process.env.ARGON_ENDPOINT is respected
     try {
         Invoke-AntigravityAsarPatch -Direction Apply | Out-Null
     } catch {
         Write-Warning "Failed to patch app.asar: $($_.Exception.Message)"
     }
 
-    # 2. Set environment variables
+    # 3. Set environment variables persistently
     $targetUrl = "http://127.0.0.1:$script:ArgonListenPort"
     [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $targetUrl, 'User')
     [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $targetUrl, 'Process')
+    Set-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -Value $targetUrl -Type String -Force -ErrorAction SilentlyContinue
 
-    # 3. Ensure Argon Gateway service is running
+    # 4. Ensure Argon Gateway service is running and restarted with latest code
     $status = Get-ArgonBridgeStatus
-    if (-not $status.Listening) {
-        Start-ArgonBridge -SkipSonnetSync
+    if ($status.Listening) {
+        Stop-ArgonBridge
     }
+    Start-ArgonBridge -SkipSonnetSync
 
-    # 4. Gently terminate running language_server.exe instances to apply new endpoint
+    # 5. Check if Antigravity IDE is currently running
+    $antigravityProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)
     $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
-    if ($runningLs.Count -gt 0) {
+
+    Write-TransportLog OK 'Gemini 4 Model Unlocker: ENABLED (Pure passthrough, zero compression).'
+    Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
+    Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active buttons in the catalog.' -ForegroundColor Green
+
+    if ($antigravityProcs.Count -gt 0) {
+        Write-Host ''
+        Write-Host '  ========================================================================' -ForegroundColor Yellow
+        Write-Host '  [!] ВНИМАНИЕ: Antigravity IDE сейчас запущен!' -ForegroundColor Yellow
+        Write-Host '      Electron не может применить переменные окружения на лету.' -ForegroundColor Yellow
+        Write-Host '      Чтобы кнопки моделей разблокировались в меню Antigravity,' -ForegroundColor White
+        Write-Host '      НЕОБХОДИМО полностью перезапустить Antigravity IDE (закрыть и открыть).' -ForegroundColor White
+        Write-Host '  ========================================================================' -ForegroundColor Yellow
+        Write-Host ''
+    } elseif ($runningLs.Count -gt 0) {
         $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
         Write-Host '  Language server recycled to adopt Model Unlocker proxy.' -ForegroundColor DarkCyan
     }
-
-    Write-TransportLog OK 'Gemini 4 Model Unlocker: ENABLED (Jewish Tokenizer: DISABLED).'
-    Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
-    Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active clickable buttons.' -ForegroundColor Green
 }
 
 function Disable-ModelUnlocker {
@@ -1300,9 +1336,14 @@ function Disable-ModelUnlocker {
         Stop-ArgonBridge
     }
 
-    # 3. Gently recycle language_server.exe to restore direct endpoint
+    # 3. Check if Antigravity IDE is running
+    $antigravityProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)
     $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
-    if ($runningLs.Count -gt 0) {
+    if ($antigravityProcs.Count -gt 0) {
+        Write-Host ''
+        Write-Host '  [i] Для возврата к прямому Cloud Code перезапустите Antigravity IDE.' -ForegroundColor DarkGray
+        Write-Host ''
+    } elseif ($runningLs.Count -gt 0) {
         $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
         Write-Host '  Language server recycled to restore direct Google Cloud Code PA.' -ForegroundColor DarkCyan
     }
@@ -3083,7 +3124,7 @@ function Show-JewishTokenizerMenu {
 
         # Isolation: Routing is strictly coupled to live proxy status.
         # If proxy is stopped but registry env lingered, auto-purge orphaned route.
-        if (-not $status.Listening -and $hasEnv) {
+        if (-not $status.Listening -and $hasEnv -and (-not $isUnlockOnly)) {
             [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'User')
             [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'Process')
             Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
@@ -3204,27 +3245,35 @@ function Show-Menu {
         Clear-Host
         Show-TransportStatus
         Write-Host ''
-        Write-Host '  1. Enter SOCKS5 and enable (Full: Web + Antigravity)'
-        Write-Host '  2. Web mode: Route Google sites only (skip Antigravity patch & routing)'
-        Write-Host '  3. Change SOCKS5'
-        Write-Host '  4. Disable and remove from autostart'
+        
         $state = Read-JsonFile -Path $script:StatePath
-        $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'Disable' } else { 'Enable' }
-        Write-Host '  5. Download/apply latest update and restart'
-        Write-Host "  6. $youtubeAction YouTube routing"
-        Write-Host '  7. Patch Antigravity binaries'
-        Write-Host '  8. Roll back Antigravity binary patch'
+        $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'ВЫКЛ' } else { 'ВКЛ' }
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
         $argonStatus = Get-ArgonBridgeStatus
         $isUnlockOnly = Get-ModelUnlockerOnlyState
         $isArgonActive = $argonStatus.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
-        $tokenizerTag = if ($isArgonActive -and (-not $isUnlockOnly)) { '[ACTIVE]' } else { '[STANDBY]' }
-        $unlockerTag = if ($isArgonActive -and $isUnlockOnly) { '[ACTIVE]' } else { '[STANDBY]' }
-        Write-Host "  9. Jewish Tokenizer: Context Compression Proxy $tokenizerTag"
-        Write-Host " 10. Gemini 4 Model Unlocker: UI Activation (No Compression) $unlockerTag"
-        Write-Host '  0. Exit'
+        $tokenizerTag = if ($isArgonActive -and (-not $isUnlockOnly)) { '[АКТИВЕН]' } else { '[ВЫКЛ]' }
+        $unlockerTag = if ($isArgonActive -and $isUnlockOnly) { '[АКТИВЕН]' } else { '[ВЫКЛ]' }
+        $patchApplied = Test-AntigravityBinaryPatchApplied
+        $binaryPatchTag = if ($patchApplied) { '[ПРИМЕНЕН]' } else { '[НЕ ПРИМЕНЕН]' }
+
+        Write-Host '  --- [ 1. ПРОКСИ И СЕТЬ ] ------------------------------------' -ForegroundColor Cyan
+        Write-Host '  1. Запустить полный прокси (Web + Antigravity)               '
+        Write-Host '  2. Режим Web-only (только Google сайты, без Antigravity)      '
+        Write-Host '  3. Сменить SOCKS5 сервер / учетные данные                    '
+        Write-Host '  4. Остановить прокси и отключить автозапуск                  '
+        Write-Host "  5. Маршрутизация YouTube: переключить [Текущий статус: $youtubeAction]"
         Write-Host ''
-        $selection = Read-Host 'Select 1-10 (or "web", 0 to exit)'
+        Write-Host '  --- [ 2. ANTIGRAVITY & МОДЕЛИ ] -----------------------------' -ForegroundColor Magenta
+        Write-Host "  6. Разблокировка моделей Gemini 4 (Hydrogen, Carbon, Argon) $unlockerTag"
+        Write-Host "  7. Jewish Tokenizer (сжатие контекста и экономия токенов)   $tokenizerTag"
+        Write-Host "  8. Бинарный патч ineligible (региональный анлок)            $binaryPatchTag"
+        Write-Host ''
+        Write-Host '  --- [ 3. СИСТЕМА ] ------------------------------------------' -ForegroundColor DarkGray
+        Write-Host '  9. Проверить и установить обновления geminUp'
+        Write-Host '  0. Выход'
+        Write-Host ''
+        $selection = Read-Host 'Выберите действие (1-9, или 0 для выхода)'
         try {
             switch ($selection) {
                 '1' {
@@ -3267,14 +3316,31 @@ function Show-Menu {
                     break
                 }
                 '4' { Disable-Transport; break }
-                '5' { Update-AndRefreshTransport; break }
-                '6' { Switch-YouTubeRouting; break }
-                '7' { Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null; break }
-                '8' { Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null; break }
-                '9' { Show-JewishTokenizerMenu; break }
-                '10' { Show-ModelUnlockerMenu; break }
+                '5' { Switch-YouTubeRouting; break }
+                { $_ -in '6', '10', 'unlocker' } { Show-ModelUnlockerMenu; break }
+                { $_ -in '7', 'tokenizer' } { Show-JewishTokenizerMenu; break }
+                '8' {
+                    if ($patchApplied) {
+                        Write-Host ''
+                        Write-Host 'Бинарный патч ineligible уже применен к бинарникам Antigravity.' -ForegroundColor Green
+                        Write-Host '  [1] Откатить бинарный патч (Rollback)' -ForegroundColor Yellow
+                        Write-Host '  [2] Переприменить патч повторно (Re-apply)' -ForegroundColor Cyan
+                        Write-Host '  [0] Отмена'
+                        $sub = Read-Host 'Выбор (1/2/0, по умолчанию 1)'
+                        if ($sub -eq '2') {
+                            Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+                        } elseif ($sub -ne '0') {
+                            Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
+                        }
+                    } else {
+                        Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
+                    }
+                    Start-Sleep -Seconds 2
+                    break
+                }
+                '9' { Update-AndRefreshTransport; break }
                 { $_ -in '0', 'q', 'exit' } { return }
-                default { Write-TransportLog WARN 'Enter 1-10 (or "web", 0 to exit).'; Start-Sleep -Seconds 2; continue }
+                default { Write-TransportLog WARN 'Введите число от 0 до 9 (или 0 для выхода).'; Start-Sleep -Seconds 2; continue }
             }
         }
         catch {

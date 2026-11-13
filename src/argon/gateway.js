@@ -135,10 +135,22 @@ const CLOUD_CODE_CATALOG = {
       tagTitle: '',
       tagDescription: 'Unlocked via geminUp Engine',
       disabled: false,
+      supportsImages: true,
+      supportsThinking: true,
       supportsRawThinking: true,
       supportsAdaptiveThinking: true,
       supportsThoughtCirculation: true,
+      minThinkingBudget: 128,
+      maxTokens: 1048576,
+      maxOutputTokens: 65535,
       preview: false,
+      model: 'MODEL_PLACEHOLDER_M198',
+      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+      modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      quotaInfo: {
+        remainingFraction: 1.0,
+        resetTime: '2099-01-01T00:00:00Z',
+      },
     },
     'gemini-4-carbon': {
       displayName: 'Gemini 4 Carbon (geminUp Unlocked)',
@@ -146,10 +158,22 @@ const CLOUD_CODE_CATALOG = {
       tagTitle: '',
       tagDescription: 'Unlocked via geminUp Engine',
       disabled: false,
+      supportsImages: true,
+      supportsThinking: true,
       supportsRawThinking: true,
       supportsAdaptiveThinking: true,
       supportsThoughtCirculation: true,
+      minThinkingBudget: 128,
+      maxTokens: 1048576,
+      maxOutputTokens: 65535,
       preview: false,
+      model: 'MODEL_PLACEHOLDER_M198',
+      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+      modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      quotaInfo: {
+        remainingFraction: 1.0,
+        resetTime: '2099-01-01T00:00:00Z',
+      },
     },
     'gemini-4-argon': {
       displayName: 'Gemini 4 Argon (geminUp Unlocked)',
@@ -157,10 +181,22 @@ const CLOUD_CODE_CATALOG = {
       tagTitle: '',
       tagDescription: 'Unlocked via geminUp Argon Engine',
       disabled: false,
+      supportsImages: true,
+      supportsThinking: true,
       supportsRawThinking: true,
       supportsAdaptiveThinking: true,
       supportsThoughtCirculation: true,
+      minThinkingBudget: 128,
+      maxTokens: 1048576,
+      maxOutputTokens: 65535,
       preview: false,
+      model: 'MODEL_PLACEHOLDER_M198',
+      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+      modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      quotaInfo: {
+        remainingFraction: 1.0,
+        resetTime: '2099-01-01T00:00:00Z',
+      },
     },
     'gemini-4-argon-thinking-medium': {
       displayName: 'Gemini 4 Argon (Thinking Medium)',
@@ -168,10 +204,45 @@ const CLOUD_CODE_CATALOG = {
       tagTitle: '',
       tagDescription: 'Unlocked via geminUp Argon Engine',
       disabled: false,
+      supportsImages: true,
+      supportsThinking: true,
       supportsRawThinking: true,
       supportsAdaptiveThinking: true,
       supportsThoughtCirculation: true,
+      minThinkingBudget: 128,
+      maxTokens: 1048576,
+      maxOutputTokens: 65535,
       preview: false,
+      model: 'MODEL_PLACEHOLDER_M198',
+      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+      modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      quotaInfo: {
+        remainingFraction: 1.0,
+        resetTime: '2099-01-01T00:00:00Z',
+      },
+    },
+    'gemini-4-argon-thinking-high': {
+      displayName: 'Gemini 4 Argon (Thinking High)',
+      description: 'Extended depth reasoning model with Antigravity Agent Mode quota',
+      tagTitle: '',
+      tagDescription: 'Unlocked via geminUp Argon Engine',
+      disabled: false,
+      supportsImages: true,
+      supportsThinking: true,
+      supportsRawThinking: true,
+      supportsAdaptiveThinking: true,
+      supportsThoughtCirculation: true,
+      minThinkingBudget: 128,
+      maxTokens: 1048576,
+      maxOutputTokens: 65535,
+      preview: false,
+      model: 'MODEL_PLACEHOLDER_M198',
+      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
+      modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      quotaInfo: {
+        remainingFraction: 1.0,
+        resetTime: '2099-01-01T00:00:00Z',
+      },
     },
     'gemini-3.8-flash': {
       displayName: 'Gemini 3.8 Flash (Argon Engine)',
@@ -226,6 +297,7 @@ const CLOUD_CODE_CATALOG = {
             'gemini-4-carbon',
             'gemini-4-argon',
             'gemini-4-argon-thinking-medium',
+            'gemini-4-argon-thinking-high',
             'gemini-3.8-flash',
             'gemini-3.8-flash-medium',
             'gemini-3.8-flash-high',
@@ -1243,13 +1315,47 @@ function unlockModelsInPayload(json) {
 
   // 1. Format: { models: { 'gemini-4-hydrogen': { ... } } }
   if (json.models && typeof json.models === 'object' && !Array.isArray(json.models)) {
+    // Determine template defaults from existing models if available
+    const existingKeys = Object.keys(json.models);
+    const templateModel = existingKeys.length > 0 ? json.models[existingKeys[0]] : null;
+    const baseTemplate = {
+      model: templateModel?.model || 'MODEL_PLACEHOLDER_M198',
+      apiProvider: templateModel?.apiProvider || 'API_PROVIDER_GOOGLE_GEMINI',
+      modelProvider: templateModel?.modelProvider || 'MODEL_PROVIDER_GOOGLE',
+      supportsImages: true,
+      supportsThinking: true,
+      minThinkingBudget: 128,
+      maxTokens: 1048576,
+      maxOutputTokens: 65535,
+    };
+
+    // First: inject/sync all catalog models (Gemini 4 Frontier series)
+    if (CLOUD_CODE_CATALOG && CLOUD_CODE_CATALOG.models) {
+      for (const [key, catalogModel] of Object.entries(CLOUD_CODE_CATALOG.models)) {
+        if (!json.models[key]) {
+          json.models[key] = {
+            ...baseTemplate,
+            ...catalogModel,
+            disabled: false,
+            tagTitle: '',
+            tagDescription: catalogModel.tagDescription || 'Unlocked via geminUp Engine',
+            quotaInfo: {
+              remainingFraction: 1.0,
+              resetTime: '2099-01-01T00:00:00Z',
+            },
+          };
+        }
+      }
+    }
+
+    // Second: unlock all target models (Gemini 4, Argon, Claude, Flash)
     for (const key of Object.keys(json.models)) {
       const m = json.models[key];
       if (m && typeof m === 'object') {
         if (isGemini4OrTarget(key) || isGemini4OrTarget(m.displayName) || isGemini4OrTarget(m.id)) {
           m.disabled = false;
           if (m.tagTitle === 'Unavailable') m.tagTitle = '';
-          m.tagDescription = 'Unlocked by geminUp';
+          m.tagDescription = m.tagDescription || 'Unlocked by geminUp';
           if (!m.quotaInfo || typeof m.quotaInfo !== 'object') m.quotaInfo = {};
           m.quotaInfo.remainingFraction = 1.0;
           m.quotaInfo.resetTime = '2099-01-01T00:00:00Z';
@@ -1278,6 +1384,27 @@ function unlockModelsInPayload(json) {
         }
       }
     }
+
+    // Inject missing Gemini 4 models into clientModelConfigs
+    if (CLOUD_CODE_CATALOG && CLOUD_CODE_CATALOG.models) {
+      const existingIds = new Set(json.clientModelConfigs.map((c) => String(c?.modelId || c?.label || '')));
+      for (const [key, catalogModel] of Object.entries(CLOUD_CODE_CATALOG.models)) {
+        if (isGemini4OrTarget(key) && !existingIds.has(key)) {
+          json.clientModelConfigs.push({
+            label: catalogModel.displayName,
+            modelId: key,
+            disabled: false,
+            tagTitle: '',
+            tagDescription: catalogModel.tagDescription || 'Unlocked by geminUp',
+            allowedTiers: ['TEAMS_TIER_FREE', 'FREE', 'TEAMS_TIER_PAID'],
+            quotaInfo: {
+              remainingFraction: 1.0,
+              resetTime: '2099-01-01T00:00:00Z',
+            },
+          });
+        }
+      }
+    }
   }
 
   // 3. Format: models as array
@@ -1292,6 +1419,20 @@ function unlockModelsInPayload(json) {
           m.quotaInfo.remainingFraction = 1.0;
         }
       }
+    }
+  }
+
+  // 4. Format: agentModelSorts (groups & order in Antigravity model picker)
+  if (Array.isArray(json.agentModelSorts) && CLOUD_CODE_CATALOG && Array.isArray(CLOUD_CODE_CATALOG.agentModelSorts)) {
+    const catalogSorts = CLOUD_CODE_CATALOG.agentModelSorts;
+    if (json.agentModelSorts.length > 0 && Array.isArray(json.agentModelSorts[0].groups)) {
+      const existingGroups = json.agentModelSorts[0].groups;
+      const hasFrontier = existingGroups.some((g) => g.displayName && g.displayName.includes('Gemini 4'));
+      if (!hasFrontier && catalogSorts[0]?.groups[0]) {
+        existingGroups.unshift(catalogSorts[0].groups[0]);
+      }
+    } else {
+      json.agentModelSorts.unshift(...catalogSorts);
     }
   }
 }
