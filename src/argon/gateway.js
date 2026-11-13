@@ -2164,8 +2164,32 @@ const server = http.createServer({ maxHeaderSize: 131072 }, async (req, res) => 
     return raw ? JSON.parse(raw) : {};
   };
 
-  // Antigravity Cloud Code Protocol: forward all non-inference handshake calls immediately
-  // (loadCodeAssist, fetchUserInfo, fetchAvailableModels, onboardUser, checkUserQuota, etc.)
+  // Antigravity Cloud Code Protocol: fetchAvailableModels (native catalog forwarded with model unlocking)
+  if (pathname.includes(':fetchAvailableModels')) {
+    const rawBuf = await readRawBody();
+    return await forwardAvailableModels(req, res, rawBuf);
+  }
+
+  // Antigravity Cloud Code Protocol: retrieveUserQuotaSummary / retrieveUserQuota (native quota forwarded)
+  if (pathname.includes(':retrieveUserQuotaSummary') || pathname.includes(':retrieveUserQuota')) {
+    const rawBuf = await readRawBody();
+    return await forwardUserQuota(req, res, rawBuf);
+  }
+
+  // Antigravity Cloud Code Protocol: countTokens
+  if (req.method === 'POST' && (pathname === '/v1internal:countTokens' || pathname.endsWith(':countTokens'))) {
+    try {
+      const rawBuf = await readRawBody();
+      const body = parseJsonBody(rawBuf);
+      const promptLen = JSON.stringify(body).length;
+      return sendJson(res, 200, { totalTokens: Math.max(1, Math.round(promptLen / 4)) });
+    } catch {
+      return sendJson(res, 200, { totalTokens: 100 });
+    }
+  }
+
+  // Antigravity Cloud Code Protocol: forward other non-inference handshake calls immediately
+  // (loadCodeAssist, fetchUserInfo, onboardUser, checkUserQuota, etc.)
   // Jewish Tokenizer stays completely in the shadows for account/auth/handshake operations.
   const isInference = pathname.endsWith(':streamGenerateContent') || 
                       pathname.endsWith(':generateContent') || 
@@ -2193,30 +2217,6 @@ const server = http.createServer({ maxHeaderSize: 131072 }, async (req, res) => 
         },
       ],
     });
-  }
-
-  // Antigravity Cloud Code Protocol: fetchAvailableModels (native catalog forwarded)
-  if (pathname.includes(':fetchAvailableModels')) {
-    const rawBuf = await readRawBody();
-    return await forwardAvailableModels(req, res, rawBuf);
-  }
-
-  // Antigravity Cloud Code Protocol: retrieveUserQuotaSummary / retrieveUserQuota (native quota forwarded)
-  if (pathname.includes(':retrieveUserQuotaSummary') || pathname.includes(':retrieveUserQuota')) {
-    const rawBuf = await readRawBody();
-    return await forwardUserQuota(req, res, rawBuf);
-  }
-
-  // Antigravity Cloud Code Protocol: countTokens
-  if (req.method === 'POST' && (pathname === '/v1internal:countTokens' || pathname.endsWith(':countTokens'))) {
-    try {
-      const rawBuf = await readRawBody();
-      const body = parseJsonBody(rawBuf);
-      const promptLen = JSON.stringify(body).length;
-      return sendJson(res, 200, { totalTokens: Math.max(1, Math.round(promptLen / 4)) });
-    } catch {
-      return sendJson(res, 200, { totalTokens: 100 });
-    }
   }
 
   // Antigravity Cloud Code Protocol: streamGenerateContent / generateContent (JIGIT Token Saver Pipeline or Direct Forward)

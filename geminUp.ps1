@@ -1159,12 +1159,15 @@ function Set-SonnetRedirectState {
     $cfgFile = Join-Path $script:ArgonDir 'redirect-config.json'
     $currentFlash = Get-FlashRedirectState
     $currentVision = Get-VisionRedirectState
+    $currentUnlockOnly = Get-ModelUnlockerOnlyState
     $obj = @{
         redirectSonnetToArgon = $Enabled
         redirectFlashToPool = $currentFlash
         passVisionToCloudCode = $currentVision
         targetModel = 'claude-sonnet-4-6'
         failClosed = $true
+        unlockOnly = $currentUnlockOnly
+        tokenizerEnabled = (-not $currentUnlockOnly)
         updatedAt = (Get-Date).ToString('o')
     }
     $json = ConvertTo-Json -InputObject $obj -Compress
@@ -1177,12 +1180,15 @@ function Set-FlashRedirectState {
     $cfgFile = Join-Path $script:ArgonDir 'redirect-config.json'
     $currentSonnet = Get-SonnetRedirectState
     $currentVision = Get-VisionRedirectState
+    $currentUnlockOnly = Get-ModelUnlockerOnlyState
     $obj = @{
         redirectSonnetToArgon = $currentSonnet
         redirectFlashToPool = $Enabled
         passVisionToCloudCode = $currentVision
         targetModel = 'claude-sonnet-4-6'
         failClosed = $true
+        unlockOnly = $currentUnlockOnly
+        tokenizerEnabled = (-not $currentUnlockOnly)
         updatedAt = (Get-Date).ToString('o')
     }
     $json = ConvertTo-Json -InputObject $obj -Compress
@@ -1249,8 +1255,32 @@ function Set-ModelUnlockerConfig {
 
 function Enable-ModelUnlocker {
     Set-ModelUnlockerConfig -UnlockOnly $true | Out-Null
-    Start-ArgonBridge
-    Set-AntigravityArgonRouting -Enabled
+    
+    # 1. Apply app.asar hook so process.env.ARGON_ENDPOINT is respected
+    try {
+        Invoke-AntigravityAsarPatch -Direction Apply | Out-Null
+    } catch {
+        Write-Warning "Failed to patch app.asar: $($_.Exception.Message)"
+    }
+
+    # 2. Set environment variables
+    $targetUrl = "http://127.0.0.1:$script:ArgonListenPort"
+    [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $targetUrl, 'User')
+    [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $targetUrl, 'Process')
+
+    # 3. Ensure Argon Gateway service is running
+    $status = Get-ArgonBridgeStatus
+    if (-not $status.Listening) {
+        Start-ArgonBridge -SkipSonnetSync
+    }
+
+    # 4. Gently terminate running language_server.exe instances to apply new endpoint
+    $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
+    if ($runningLs.Count -gt 0) {
+        $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
+        Write-Host '  Language server recycled to adopt Model Unlocker proxy.' -ForegroundColor DarkCyan
+    }
+
     Write-TransportLog OK 'Gemini 4 Model Unlocker: ENABLED (Jewish Tokenizer: DISABLED).'
     Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
     Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active clickable buttons.' -ForegroundColor Green
@@ -1258,8 +1288,25 @@ function Enable-ModelUnlocker {
 
 function Disable-ModelUnlocker {
     Set-ModelUnlockerConfig -UnlockOnly $false | Out-Null
-    Set-AntigravityArgonRouting -Enabled:$false
-    Stop-ArgonBridge
+    
+    # 1. Remove environment variables
+    [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'User')
+    [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'Process')
+    Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
+
+    # 2. Stop Argon Bridge if Jewish Tokenizer is not active
+    $currentSonnet = Get-SonnetRedirectState
+    if (-not $currentSonnet) {
+        Stop-ArgonBridge
+    }
+
+    # 3. Gently recycle language_server.exe to restore direct endpoint
+    $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
+    if ($runningLs.Count -gt 0) {
+        $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
+        Write-Host '  Language server recycled to restore direct Google Cloud Code PA.' -ForegroundColor DarkCyan
+    }
+
     Write-TransportLog OK 'Gemini 4 Model Unlocker: DISABLED (Direct to Google Cloud Code).'
 }
 
