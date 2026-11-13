@@ -1269,6 +1269,55 @@ function Test-AntigravityBinaryPatchApplied {
     return $false
 }
 
+function Broadcast-EnvironmentChange {
+    try {
+        $sig = @'
+[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+        $type = Add-Type -MemberDefinition $sig -Name ('Win32Env_' + [Guid]::NewGuid().ToString('N').Substring(0,8)) -Namespace 'geminUp' -PassThru -ErrorAction SilentlyContinue
+        if ($type) {
+            $result = [UIntPtr]::Zero
+            [void]$type::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 2, 3000, [ref]$result)
+        }
+    } catch { }
+}
+
+function Start-AntigravityIdeProcess {
+    param([string]$ArgonEndpoint = $null)
+    $exeCandidates = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
+        (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
+    )
+    $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $targetExe) {
+        Write-Warning 'Antigravity.exe not found on disk.'
+        return $false
+    }
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $targetExe
+    $psi.WorkingDirectory = [System.IO.Path]::GetDirectoryName($targetExe)
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $false
+    $psi.RedirectStandardError = $false
+    $psi.CreateNoWindow = $false
+    
+    if (-not [string]::IsNullOrWhiteSpace($ArgonEndpoint)) {
+        $psi.EnvironmentVariables['ARGON_ENDPOINT'] = $ArgonEndpoint
+    } else {
+        $psi.EnvironmentVariables.Remove('ARGON_ENDPOINT')
+    }
+
+    try {
+        [System.Diagnostics.Process]::Start($psi) | Out-Null
+        return $true
+    } catch {
+        Write-Warning "Failed to start Antigravity IDE: $($_.Exception.Message)"
+        return $false
+    }
+}
+
 function Enable-ModelUnlocker {
     Set-ModelUnlockerConfig -UnlockOnly $true | Out-Null
     
@@ -1286,11 +1335,12 @@ function Enable-ModelUnlocker {
         Write-Warning "Failed to patch app.asar: $($_.Exception.Message)"
     }
 
-    # 3. Set environment variables persistently
+    # 3. Set environment variables persistently and broadcast change
     $targetUrl = "http://127.0.0.1:$script:ArgonListenPort"
     [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $targetUrl, 'User')
     [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $targetUrl, 'Process')
     Set-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -Value $targetUrl -Type String -Force -ErrorAction SilentlyContinue
+    Broadcast-EnvironmentChange
 
     # 4. Ensure Argon Gateway service is running and restarted with latest code
     $status = Get-ArgonBridgeStatus
@@ -1307,27 +1357,13 @@ function Enable-ModelUnlocker {
     Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
     Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active buttons in the catalog.' -ForegroundColor Green
 
-    # 5. Automatically restart Antigravity IDE if running so it adopts the new environment
-    $antigravityProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)
-    $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
-
-    Write-TransportLog OK 'Gemini 4 Model Unlocker: ENABLED (Pure passthrough, zero compression).'
-    Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
-    Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active buttons in the catalog.' -ForegroundColor Green
-
     if ($antigravityProcs.Count -gt 0) {
         Write-Host ''
-        Write-Host '  [i] Перезапуск Antigravity IDE для применения разблокировки моделей...' -ForegroundColor Yellow
+        Write-Host '  [i] Перезапуск Antigravity IDE в фоновом режиме с ARGON_ENDPOINT...' -ForegroundColor Yellow
         Stop-AntigravityProcesses
         Start-Sleep -Seconds 1
 
-        $exeCandidates = @(
-            (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
-            (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
-        )
-        $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-        if ($targetExe) {
-            Start-Process -FilePath $targetExe
+        if (Start-AntigravityIdeProcess -ArgonEndpoint $targetUrl) {
             Write-Host '  [OK] Antigravity IDE успешно перезапущен с активным Model Unlocker.' -ForegroundColor Green
         }
     } elseif ($runningLs.Count -gt 0) {
@@ -1343,6 +1379,7 @@ function Disable-ModelUnlocker {
     [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'User')
     [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'Process')
     Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
+    Broadcast-EnvironmentChange
 
     # 2. Stop Argon Bridge if Jewish Tokenizer is not active
     $currentSonnet = Get-SonnetRedirectState
@@ -1359,13 +1396,7 @@ function Disable-ModelUnlocker {
         Stop-AntigravityProcesses
         Start-Sleep -Seconds 1
 
-        $exeCandidates = @(
-            (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
-            (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
-        )
-        $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-        if ($targetExe) {
-            Start-Process -FilePath $targetExe
+        if (Start-AntigravityIdeProcess) {
             Write-Host '  [OK] Antigravity IDE перезапущен в штатном режиме.' -ForegroundColor Green
         }
     } elseif ($runningLs.Count -gt 0) {
@@ -1444,12 +1475,7 @@ function Set-AntigravityArgonRouting {
             Write-Host '  Перезапуск Antigravity IDE для применения маршрутизации...' -ForegroundColor Yellow
             Stop-AntigravityProcesses
             Start-Sleep -Seconds 1
-            $exeCandidates = @(
-                (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
-                (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
-            )
-            $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-            if ($targetExe) { Start-Process -FilePath $targetExe }
+            Start-AntigravityIdeProcess -ArgonEndpoint $targetUrl | Out-Null
         } elseif ($runningLs.Count -gt 0) {
             $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
             if (-not $Silent) {
@@ -3216,12 +3242,12 @@ function Show-JewishTokenizerMenu {
         }
         catch {
             Write-TransportLog ERROR $_.Exception.Message
-            Start-Sleep -Seconds 2
+            Write-Host ''
+            Write-Host '  Нажмите Enter для возврата в меню...' -ForegroundColor Yellow
+            [void][System.Console]::ReadLine()
         }
     }
-}
-
-function Show-ModelUnlockerMenu {
+} {
     while ($true) {
         Clear-Host
         $status = Get-ArgonBridgeStatus
@@ -3264,7 +3290,9 @@ function Show-ModelUnlockerMenu {
         }
         catch {
             Write-TransportLog ERROR $_.Exception.Message
-            Start-Sleep -Seconds 2
+            Write-Host ''
+            Write-Host '  Нажмите Enter для возврата в меню...' -ForegroundColor Yellow
+            [void][System.Console]::ReadLine()
         }
     }
 }
@@ -3381,8 +3409,10 @@ function Show-Menu {
         }
         catch {
             Write-TransportLog ERROR $_.Exception.Message
+            Write-Host ''
+            Write-Host '  Нажмите Enter для возврата в меню...' -ForegroundColor Yellow
+            [void][System.Console]::ReadLine()
         }
-        return
     }
 }
 
