@@ -2256,6 +2256,21 @@ function Sync-ArgonEngineFiles {
             Copy-Item -LiteralPath $_.FullName -Destination $script:ArgonDir -Force
         }
     }
+
+    # Synchronize sibling engine directories: context and local
+    $srcParent = Split-Path -Parent $srcDir
+    foreach ($sub in @('context', 'local')) {
+        $subSrc = Join-Path $srcParent $sub
+        if (Test-Path -LiteralPath $subSrc) {
+            $subDst = Join-Path $script:InstallRoot $sub
+            if (-not (Test-Path -LiteralPath $subDst)) {
+                New-Item -ItemType Directory -Path $subDst -Force | Out-Null
+            }
+            Get-ChildItem -LiteralPath $subSrc -Filter '*.js' | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination $subDst -Force
+            }
+        }
+    }
 }
 
 function Get-ArgonBridgeStatus {
