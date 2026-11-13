@@ -3168,31 +3168,35 @@ try {
         { $_ -in @('jewish-tokenizer', 'argon', 'argon-menu', 'tokenizer-menu') } {
             Show-JewishTokenizerMenu
         }
-        { $_ -in @('tokenizer-enable', 'argon-enable-routing') } {
-            Enable-JewishTokenizerRouting
+        { $_ -in @('tokenizer-enable', 'argon-enable-routing', 'tokenizer-route') } {
+            Set-AntigravityArgonRouting -Enabled
         }
         { $_ -in @('tokenizer-start', 'argon-start') } {
             if ($NoRouting -or $SkipRouting) {
-                Start-ArgonBridgeProcess -NoRouting
+                Start-ArgonBridge -NoRouting
             } else {
-                Start-ArgonBridgeProcess
+                Start-ArgonBridge
             }
         }
         { $_ -in @('tokenizer-start-noroute', 'argon-start-noroute', 'argon-standalone', 'gateway-start-noroute') } {
-            Start-ArgonBridgeProcess -NoRouting
+            Start-ArgonBridge -NoRouting
         }
         'gateway-start' {
             if ($NoRouting -or $SkipRouting) {
-                Start-ArgonBridgeProcess -NoRouting
+                Start-ArgonBridge -NoRouting
             } else {
-                Start-ArgonBridgeProcess
+                Start-ArgonBridge
             }
         }
         { $_ -in @('tokenizer-stop', 'argon-stop') } {
-            Stop-ArgonBridgeProcess
+            Stop-ArgonBridge
         }
         { $_ -in @('tokenizer-status', 'argon-status') } {
-            Show-ArgonBridgeStatus
+            $status = Get-ArgonBridgeStatus
+            $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
+            $isRouted = $status.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
+            Write-Host ("Argon Gateway: " + $(if ($status.Listening) { "RUNNING (PID: $($status.Pid))" } else { "STOPPED" })) -ForegroundColor $(if ($status.Listening) { "Green" } else { "Yellow" })
+            Write-Host ("Antigravity Route: " + $(if ($isRouted) { "ENABLED (http://127.0.0.1:$script:ArgonListenPort)" } else { "DISABLED (Direct to Google Cloud Code)" })) -ForegroundColor $(if ($isRouted) { "Green" } else { "DarkGray" })
         }
         { $_ -in @('tokenizer-install', 'argon-install') } {
             Install-ArgonGatewayScheduledTask
@@ -3204,19 +3208,16 @@ try {
             Build-ArgonGatewayExecutable -Force
         }
         'argon-clean' {
-            Stop-ArgonBridgeProcess
+            Stop-ArgonBridge
             Uninstall-ArgonGatewayScheduledTask
-            Disable-JewishTokenizerRouting
+            Set-AntigravityArgonRouting -Enabled:$false
             Write-TransportLog OK 'Argon gateway uninstalled and routing disabled.'
         }
-        'tokenizer-route' {
-            Enable-JewishTokenizerRouting
-        }
         { $_ -in @('tokenizer-unroute', 'argon-disable-routing') } {
-            Disable-JewishTokenizerRouting
+            Set-AntigravityArgonRouting -Enabled:$false
         }
         { $_ -in @('tokenizer-toggle-routing', 'argon-toggle-routing') } {
-            Toggle-JewishTokenizerRouting
+            Switch-AntigravityArgonRouting
         }
         'argon-accounts' {
             Show-ArgonAccountsSummary
@@ -3230,6 +3231,6 @@ try {
     }
 }
 catch {
-    Write-TransportLog ERROR .Exception.Message
+    Write-TransportLog ERROR $_.Exception.Message
     exit 1
 }
