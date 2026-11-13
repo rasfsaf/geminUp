@@ -1307,15 +1307,29 @@ function Enable-ModelUnlocker {
     Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
     Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active buttons in the catalog.' -ForegroundColor Green
 
+    # 5. Automatically restart Antigravity IDE if running so it adopts the new environment
+    $antigravityProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)
+    $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
+
+    Write-TransportLog OK 'Gemini 4 Model Unlocker: ENABLED (Pure passthrough, zero compression).'
+    Write-Host '  Prompts are passed 100% untouched directly to Google Cloud Code PA.' -ForegroundColor Green
+    Write-Host '  Gemini 4 Hydrogen, Carbon, and Argon are unlocked as active buttons in the catalog.' -ForegroundColor Green
+
     if ($antigravityProcs.Count -gt 0) {
         Write-Host ''
-        Write-Host '  ========================================================================' -ForegroundColor Yellow
-        Write-Host '  [!] ВНИМАНИЕ: Antigravity IDE сейчас запущен!' -ForegroundColor Yellow
-        Write-Host '      Electron не может применить переменные окружения на лету.' -ForegroundColor Yellow
-        Write-Host '      Чтобы кнопки моделей разблокировались в меню Antigravity,' -ForegroundColor White
-        Write-Host '      НЕОБХОДИМО полностью перезапустить Antigravity IDE (закрыть и открыть).' -ForegroundColor White
-        Write-Host '  ========================================================================' -ForegroundColor Yellow
-        Write-Host ''
+        Write-Host '  [i] Перезапуск Antigravity IDE для применения разблокировки моделей...' -ForegroundColor Yellow
+        Stop-AntigravityProcesses
+        Start-Sleep -Seconds 1
+
+        $exeCandidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
+            (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
+        )
+        $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($targetExe) {
+            Start-Process -FilePath $targetExe
+            Write-Host '  [OK] Antigravity IDE успешно перезапущен с активным Model Unlocker.' -ForegroundColor Green
+        }
     } elseif ($runningLs.Count -gt 0) {
         $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
         Write-Host '  Language server recycled to adopt Model Unlocker proxy.' -ForegroundColor DarkCyan
@@ -1336,13 +1350,24 @@ function Disable-ModelUnlocker {
         Stop-ArgonBridge
     }
 
-    # 3. Check if Antigravity IDE is running
+    # 3. Automatically restart Antigravity IDE if running so it returns to direct cloud code
     $antigravityProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)
     $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
     if ($antigravityProcs.Count -gt 0) {
         Write-Host ''
-        Write-Host '  [i] Для возврата к прямому Cloud Code перезапустите Antigravity IDE.' -ForegroundColor DarkGray
-        Write-Host ''
+        Write-Host '  [i] Перезапуск Antigravity IDE для возврата к прямому Cloud Code...' -ForegroundColor Yellow
+        Stop-AntigravityProcesses
+        Start-Sleep -Seconds 1
+
+        $exeCandidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
+            (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
+        )
+        $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($targetExe) {
+            Start-Process -FilePath $targetExe
+            Write-Host '  [OK] Antigravity IDE перезапущен в штатном режиме.' -ForegroundColor Green
+        }
     } elseif ($runningLs.Count -gt 0) {
         $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
         Write-Host '  Language server recycled to restore direct Google Cloud Code PA.' -ForegroundColor DarkCyan
@@ -1412,9 +1437,20 @@ function Set-AntigravityArgonRouting {
             Start-ArgonBridge -SkipSonnetSync
         }
 
-        # 4. Gently terminate running language_server.exe instances to apply new endpoint
+        # 4. Automatically restart Antigravity IDE if running, otherwise recycle language_server
+        $antigravityProcs = @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)
         $runningLs = @(Get-Process -Name 'language_server' -ErrorAction SilentlyContinue)
-        if ($runningLs.Count -gt 0) {
+        if ($antigravityProcs.Count -gt 0) {
+            Write-Host '  Перезапуск Antigravity IDE для применения маршрутизации...' -ForegroundColor Yellow
+            Stop-AntigravityProcesses
+            Start-Sleep -Seconds 1
+            $exeCandidates = @(
+                (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
+                (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe')
+            )
+            $targetExe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+            if ($targetExe) { Start-Process -FilePath $targetExe }
+        } elseif ($runningLs.Count -gt 0) {
             $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
             if (-not $Silent) {
                 Write-Host '  Language server recycled to adopt local Jewish Tokenizer proxy.' -ForegroundColor DarkCyan
