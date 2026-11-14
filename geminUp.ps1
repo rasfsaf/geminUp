@@ -58,6 +58,8 @@ $script:ArgonLogPath = Join-Path $script:ArgonDir 'argon.log'
 $script:ArgonErrLogPath = Join-Path $script:ArgonDir 'argon.err.log'
 $script:ArgonFixedApiKey = 'sk-geminup-argon-local-access-key'
 $script:ArgonVersion = 'v2.0.0'
+$script:CachedPatchApplied = $null
+$script:CachedPatchFileTime = $null
 
 function Write-TransportLog {
     param(
@@ -883,13 +885,58 @@ function Read-AntigravityPatchTargets {
     }
 }
 
+if (-not ([System.Management.Automation.PSTypeName]'geminUp.FastBinary').Type) {
+    $fastBinaryDef = @'
+using System;
+using System.Collections.Generic;
+
+namespace geminUp {
+    public static class FastBinary {
+        public static int[] FindPattern(byte[] haystack, byte[] needle) {
+            if (haystack == null || needle == null || needle.Length == 0 || haystack.Length < needle.Length) {
+                return new int[0];
+            }
+            List<int> matches = new List<int>();
+            byte first = needle[0];
+            int max = haystack.Length - needle.Length;
+            for (int i = 0; i <= max; i++) {
+                if (haystack[i] == first) {
+                    bool matched = true;
+                    for (int j = 1; j < needle.Length; j++) {
+                        if (haystack[i + j] != needle[j]) {
+                            matched = false;
+                            break;
+                        }
+                    }
+                    if (matched) {
+                        matches.Add(i);
+                        i += needle.Length - 1;
+                    }
+                }
+            }
+            return matches.ToArray();
+        }
+    }
+}
+'@
+    try {
+        Add-Type -TypeDefinition $fastBinaryDef -ErrorAction SilentlyContinue
+    } catch { }
+}
+
 function Find-AntigravityMarkerOffsets {
     param(
         [Parameter(Mandatory = $true)][byte[]]$Haystack,
         [Parameter(Mandatory = $true)][byte[]]$Needle
     )
+    if ($Needle.Length -eq 0 -or $Haystack.Length -lt $Needle.Length) { return @() }
+    try {
+        if (([System.Management.Automation.PSTypeName]'geminUp.FastBinary').Type) {
+            return @([geminUp.FastBinary]::FindPattern($Haystack, $Needle))
+        }
+    } catch { }
+
     $found = New-Object System.Collections.Generic.List[int]
-    if ($Needle.Length -eq 0 -or $Haystack.Length -lt $Needle.Length) { return @($found) }
     $offset = 0
     while ($offset -le ($Haystack.Length - $Needle.Length)) {
         $hit = [Array]::IndexOf($Haystack, $Needle[0], $offset)
@@ -1299,18 +1346,22 @@ function Test-AntigravityBinaryPatchApplied {
     $targetItem = Get-Item -LiteralPath $target -ErrorAction SilentlyContinue
     if (-not $targetItem) { return $false }
 
-    if ($null -ne $script:CachedPatchApplied -and
-        $null -ne $script:CachedPatchFileTime -and
-        $script:CachedPatchFileTime -eq $targetItem.LastWriteTimeUtc.Ticks) {
-        return [bool]$script:CachedPatchApplied
+    $cachedApplied = Get-Variable -Scope Script -Name 'CachedPatchApplied' -ValueOnly -ErrorAction SilentlyContinue
+    $cachedTime = Get-Variable -Scope Script -Name 'CachedPatchFileTime' -ValueOnly -ErrorAction SilentlyContinue
+
+    if ($null -ne $cachedApplied -and
+        $null -ne $cachedTime -and
+        $cachedTime -eq $targetItem.LastWriteTimeUtc.Ticks) {
+        return [bool]$cachedApplied
     }
 
     try {
         $bytes = [System.IO.File]::ReadAllBytes($target)
         $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $script:AntigravityPatchTo)
-        $script:CachedPatchApplied = ($hits.Count -gt 0)
+        $applied = ($hits.Count -gt 0)
+        $script:CachedPatchApplied = $applied
         $script:CachedPatchFileTime = $targetItem.LastWriteTimeUtc.Ticks
-        return [bool]$script:CachedPatchApplied
+        return [bool]$applied
     } catch {
         return $false
     }
@@ -1428,7 +1479,7 @@ function Disable-ModelUnlocker {
     Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
     Broadcast-EnvironmentChange
 
-    # 2. Stop Argon Bridge if Jewish Tokenizer is not active
+    # 2. Stop Argon Bridge if gateway is not active
     $currentSonnet = Get-SonnetRedirectState
     if (-not $currentSonnet) {
         Stop-ArgonBridge
@@ -2039,7 +2090,7 @@ function Show-TransportStatus {
     $argonStatus = Get-ArgonBridgeStatus
     if ($argonStatus.Installed -or $argonStatus.Listening) {
         $argonLabel = if ($argonStatus.Listening) { "running (PID $($argonStatus.Pid))" } else { 'stopped' }
-        Write-Host ('  Jewish Tokenizer: {0} on port {1}' -f $argonLabel, $script:ArgonListenPort)
+        Write-Host ('  Models Gateway:   {0} on port {1}' -f $argonLabel, $script:ArgonListenPort)
     }
 }
 
@@ -2542,7 +2593,7 @@ function Start-ArgonBridge {
         Write-TransportLog OK "Argon Gateway is already running (PID: $($status.Pid))."
         if ($applyRouting) {
             Set-AntigravityArgonRouting -Enabled $true -Silent
-            Write-TransportLog OK 'Auto-enabled Jewish Tokenizer Antigravity proxy routing.'
+            Write-TransportLog OK 'Auto-enabled Models Gateway Antigravity proxy routing.'
         } else {
             Set-AntigravityArgonRouting -Enabled $false -Silent
             Write-TransportLog OK 'Gateway running in standalone mode (Antigravity routing disabled / direct cloud ensured).'
@@ -2555,10 +2606,10 @@ function Start-ArgonBridge {
     $socksUri = Get-PlainSocksProxyUri
     if (-not [string]::IsNullOrWhiteSpace($socksUri)) {
         $taskArguments = ('"{0}" --port {1} --host 127.0.0.1 --proxy "{2}"' -f $script:ArgonGatewayScript, $script:ArgonListenPort, $socksUri)
-        Write-TransportLog INFO "Routing Jewish Tokenizer upstream directly via protected SOCKS5 tunnel."
+        Write-TransportLog INFO "Routing Models Gateway upstream directly via protected SOCKS5 tunnel."
     } else {
         $taskArguments = ('"{0}" --port {1} --host 127.0.0.1 --proxy http://127.0.0.1:{2}' -f $script:ArgonGatewayScript, $script:ArgonListenPort, $script:ListenPort)
-        Write-TransportLog INFO "Routing Jewish Tokenizer upstream via local geminUp proxy (127.0.0.1:$script:ListenPort)."
+        Write-TransportLog INFO "Routing Models Gateway upstream via local geminUp proxy (127.0.0.1:$script:ListenPort)."
     }
 
     # Cleanup legacy task if present
@@ -2575,7 +2626,7 @@ function Start-ArgonBridge {
             -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
             -MultipleInstances IgnoreNew -StartWhenAvailable
         Register-ScheduledTask -TaskName $script:ArgonTaskName -Action $taskAction -Trigger $triggers `
-            -Principal $principal -Settings $settings -Description 'geminUp Jewish Tokenizer daemon (Antigravity Token Saver Proxy).' `
+            -Principal $principal -Settings $settings -Description 'geminUp Models Gateway daemon (Frontier Models Proxy).' `
             -Force | Out-Null
 
         # Launch immediately as completely hidden background SYSTEM service (Session 0)
@@ -2583,7 +2634,7 @@ function Start-ArgonBridge {
     }
     catch {
         Write-TransportLog WARN "Could not register scheduled task (SYSTEM): $($_.Exception.Message)"
-        Write-TransportLog INFO "Launching Jewish Tokenizer as autonomous hidden background process..."
+        Write-TransportLog INFO "Launching Models Gateway as autonomous hidden background process..."
         $proc = Start-Process -FilePath $nodeExe -ArgumentList $taskArguments -WorkingDirectory $script:ArgonDir -WindowStyle Hidden -PassThru
         if ($null -ne $proc) {
             [IO.File]::WriteAllText($script:ArgonPidPath, $proc.Id.ToString(), [Text.UTF8Encoding]::new($false))
@@ -2602,18 +2653,18 @@ function Start-ArgonBridge {
 
     if (-not $ready) {
         Stop-ArgonBridge -Silent
-        throw "Jewish Tokenizer service started, but listener did not respond on port $script:ArgonListenPort within 10 seconds."
+        throw "Models Gateway service started, but listener did not respond on port $script:ArgonListenPort within 10 seconds."
     }
 
     $status = Get-ArgonBridgeStatus
-    Write-TransportLog OK "Jewish Tokenizer started successfully as background proxy on http://127.0.0.1:$($script:ArgonListenPort) (PID: $($status.Pid))."
+    Write-TransportLog OK "Models Gateway started successfully as background proxy on http://127.0.0.1:$($script:ArgonListenPort) (PID: $($status.Pid))."
 
     if ($applyRouting) {
         Set-AntigravityArgonRouting -Enabled $true -Silent
-        Write-TransportLog OK 'Auto-enabled Jewish Tokenizer Antigravity proxy routing.'
+        Write-TransportLog OK 'Auto-enabled Models Gateway Antigravity proxy routing.'
     } else {
         Set-AntigravityArgonRouting -Enabled $false -Silent
-        Write-TransportLog OK 'Jewish Tokenizer Gateway is running in standalone mode (without Antigravity routing).'
+        Write-TransportLog OK 'Models Gateway is running in standalone mode (without Antigravity routing).'
         Write-Host "  Proxy listening on: http://127.0.0.1:$script:ArgonListenPort" -ForegroundColor Cyan
         Write-Host '  Antigravity IDE continues using direct Google Cloud Code PA.' -ForegroundColor Gray
     }
