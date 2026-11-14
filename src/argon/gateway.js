@@ -89,42 +89,24 @@ const keepAliveManager = {
 const KNOWN_UPSTREAM_MODELS = {
   'gemini-4-hydrogen': 'gemini-3.1-pro-advanced',
   'gemini-4-carbon': 'gemini-3.8-flash-medium',
-  'gemini-4-argon': '95a4c0abcba24364',
-  'gemini-4-argon-thinking-medium': '95a4c0abcba24364',
-  'gemini-4-argon-thinking-high': '95a4c0abcba24364',
-  'gemini-4-argon-thinking-low': '95a4c0abcba24364',
-  'gemini-3.8-flash': '56fdd199312815e2',
-  'gemini-3.8-flash-high': '56fdd199312815e2',
-  'gemini-3.8-flash-medium': '56fdd199312815e2',
-  'gemini-3.8-flash-low': '56fdd199312815e2',
-  'gemini-3.8-flash-thinking': '56fdd199312815e2',
-  'gemini-3.1-pro': 'e6fa609c3fa255c0',
-  'gemini-3.1-pro-advanced': 'e6fa609c3fa255c0',
-  'gemini-3.5-flash-lite': '8c46e95b1a07cecc',
-  'claude-sonnet-4-6': '95a4c0abcba24364',
-  'claude-sonnet-4-5': '95a4c0abcba24364',
-  'claude-sonnet-4': '95a4c0abcba24364',
-  'claude-opus-5-5': '95a4c0abcba24364',
+  'gemini-4-argon': 'gemini-3.1-pro',
+  'gemini-3.8-flash': 'gemini-3.8-flash',
+  'gemini-3.8-flash-medium': 'gemini-3.8-flash-medium',
+  'gemini-3.8-flash-high': 'gemini-3.8-flash-high',
+  'gemini-3.8-flash-low': 'gemini-3.8-flash-low',
+  'gemini-3.1-pro': 'gemini-3.1-pro',
+  'gemini-3.1-pro-advanced': 'gemini-3.1-pro-advanced',
+  'gemini-3.5-flash-lite': 'gemini-3.5-flash-lite',
 };
 
 const SUPPORTED_MODELS = [
   { id: 'gemini-4-hydrogen', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-4-carbon', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-4-argon', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'gemini-4-argon-thinking-medium', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'gemini-4-argon-thinking-high', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-3.8-flash', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'gemini-3.8-flash-high', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-3.8-flash-medium', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'gemini-3.8-flash-low', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'gemini-3.8-flash-thinking', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-3.1-pro', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'gemini-3.1-pro-advanced', object: 'model', owned_by: 'google', permission: [] },
   { id: 'gemini-3.5-flash-lite', object: 'model', owned_by: 'google', permission: [] },
-  { id: 'claude-sonnet-4-6', object: 'model', owned_by: 'anthropic', permission: [] },
-  { id: 'claude-sonnet-4-5', object: 'model', owned_by: 'anthropic', permission: [] },
-  { id: 'claude-sonnet-4', object: 'model', owned_by: 'anthropic', permission: [] },
-  { id: 'claude-opus-5-5', object: 'model', owned_by: 'anthropic', permission: [] },
 ];
 
 const CLOUD_CODE_CATALOG = {
@@ -133,7 +115,7 @@ const CLOUD_CODE_CATALOG = {
       id: 'gemini-4-hydrogen',
       name: 'gemini-4-hydrogen',
       displayName: 'Gemini 4 Hydrogen (geminUp Unlocked)',
-      description: 'Frontier reasoning autonomous coding engine with Antigravity Agent Mode quota',
+      description: 'Frontier deep reasoning autonomous coding engine with Antigravity Agent Mode quota',
       tagTitle: '',
       tagDescription: 'Unlocked via geminUp Engine',
       disabled: false,
@@ -149,6 +131,7 @@ const CLOUD_CODE_CATALOG = {
       model: 'MODEL_PLACEHOLDER_M318',
       apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
       modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      allowedTiers: ['TEAMS_TIER_FREE', 'FREE', 'TEAMS_TIER_PAID'],
       quotaInfo: {
         remainingFraction: 1.0,
         resetTime: '2099-01-01T00:00:00Z',
@@ -174,6 +157,7 @@ const CLOUD_CODE_CATALOG = {
       model: 'MODEL_PLACEHOLDER_M319',
       apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
       modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      allowedTiers: ['TEAMS_TIER_FREE', 'FREE', 'TEAMS_TIER_PAID'],
       quotaInfo: {
         remainingFraction: 1.0,
         resetTime: '2099-01-01T00:00:00Z',
@@ -199,106 +183,16 @@ const CLOUD_CODE_CATALOG = {
       model: 'MODEL_PLACEHOLDER_M198',
       apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
       modelProvider: 'MODEL_PROVIDER_GOOGLE',
+      allowedTiers: ['TEAMS_TIER_FREE', 'FREE', 'TEAMS_TIER_PAID'],
       quotaInfo: {
         remainingFraction: 1.0,
         resetTime: '2099-01-01T00:00:00Z',
       },
-    },
-    'gemini-4-argon-thinking-medium': {
-      id: 'gemini-4-argon-thinking-medium',
-      name: 'gemini-4-argon-thinking-medium',
-      displayName: 'Gemini 4 Argon (Thinking Medium)',
-      description: 'Extended depth reasoning model with Antigravity Agent Mode quota',
-      tagTitle: '',
-      tagDescription: 'Unlocked via geminUp Argon Engine',
-      disabled: false,
-      supportsImages: true,
-      supportsThinking: true,
-      supportsRawThinking: true,
-      supportsAdaptiveThinking: true,
-      supportsThoughtCirculation: true,
-      minThinkingBudget: 128,
-      maxTokens: 1048576,
-      maxOutputTokens: 65535,
-      preview: false,
-      model: 'MODEL_PLACEHOLDER_M198',
-      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
-      modelProvider: 'MODEL_PROVIDER_GOOGLE',
-      quotaInfo: {
-        remainingFraction: 1.0,
-        resetTime: '2099-01-01T00:00:00Z',
-      },
-    },
-    'gemini-4-argon-thinking-high': {
-      id: 'gemini-4-argon-thinking-high',
-      name: 'gemini-4-argon-thinking-high',
-      displayName: 'Gemini 4 Argon (Thinking High)',
-      description: 'Extended depth reasoning model with Antigravity Agent Mode quota',
-      tagTitle: '',
-      tagDescription: 'Unlocked via geminUp Argon Engine',
-      disabled: false,
-      supportsImages: true,
-      supportsThinking: true,
-      supportsRawThinking: true,
-      supportsAdaptiveThinking: true,
-      supportsThoughtCirculation: true,
-      minThinkingBudget: 128,
-      maxTokens: 1048576,
-      maxOutputTokens: 65535,
-      preview: false,
-      model: 'MODEL_PLACEHOLDER_M198',
-      apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
-      modelProvider: 'MODEL_PROVIDER_GOOGLE',
-      quotaInfo: {
-        remainingFraction: 1.0,
-        resetTime: '2099-01-01T00:00:00Z',
-      },
-    },
-    'gemini-3.8-flash': {
-      displayName: 'Gemini 3.8 Flash (Argon Engine)',
-      description: 'Ultra-low latency coding model',
-      tagTitle: '',
-      disabled: false,
-    },
-    'gemini-3.8-flash-medium': {
-      displayName: 'Gemini 3.8 Flash (Thinking Medium)',
-      description: 'Balanced latency coding model with Ultra-Quota pool',
-      tagTitle: '',
-      disabled: false,
-      supportsRawThinking: true,
-      supportsAdaptiveThinking: true,
-    },
-    'gemini-3.8-flash-high': {
-      displayName: 'Gemini 3.8 Flash (Thinking High)',
-      description: 'Extended depth reasoning Flash model with Ultra-Quota pool',
-      tagTitle: '',
-      disabled: false,
-      supportsRawThinking: true,
-      supportsAdaptiveThinking: true,
-    },
-    'gemini-3.1-pro': {
-      displayName: 'Gemini 3.1 Pro (Argon Engine)',
-      description: 'Advanced architecture model',
-      tagTitle: '',
-      disabled: false,
-    },
-    'claude-sonnet-4-6': {
-      displayName: 'Claude Sonnet 4.6 (Argon Routed)',
-      description: 'Routed through local Argon Gateway with Agent Mode quota',
-      tagTitle: '',
-      disabled: false,
-    },
-    'claude-sonnet-4': {
-      displayName: 'Claude Sonnet 4 (Argon Routed)',
-      description: 'Routed through local Argon Gateway with Agent Mode quota',
-      tagTitle: '',
-      disabled: false,
     },
   },
-  defaultAgentModelId: 'gemini-4-argon',
   agentModelSorts: [
     {
-      displayName: 'geminUp Unlocked Engine',
+      displayName: 'Frontier Models (geminUp Unlocked)',
       groups: [
         {
           displayName: 'Gemini 4 Frontier (Hydrogen / Carbon / Argon)',
@@ -306,14 +200,6 @@ const CLOUD_CODE_CATALOG = {
             'gemini-4-hydrogen',
             'gemini-4-carbon',
             'gemini-4-argon',
-            'gemini-4-argon-thinking-medium',
-            'gemini-4-argon-thinking-high',
-            'gemini-3.8-flash',
-            'gemini-3.8-flash-medium',
-            'gemini-3.8-flash-high',
-            'gemini-3.1-pro',
-            'claude-sonnet-4-6',
-            'claude-sonnet-4',
           ],
         },
       ],
@@ -1223,35 +1109,34 @@ function mapPayloadModelForUpstream(buf) {
     const target = hasReq ? json.request : json;
     const rawModel = String(json.model || target.model || '').toLowerCase().trim();
 
-    let mappedModel = null;
-    let mappedEnum = null;
-
-    if (rawModel === 'gemini-4-hydrogen' || rawModel.includes('hydrogen')) {
-      // Hydrogen = Frontier reasoning (Gemini 3.1 Pro Advanced / high thinking budget)
-      mappedModel = 'gemini-3.1-pro-advanced';
-      mappedEnum = 'MODEL_PLACEHOLDER_M318';
-    } else if (rawModel === 'gemini-4-carbon' || rawModel.includes('carbon')) {
-      // Carbon = High efficiency 4th gen coding engine (Gemini 3.8 Flash Medium)
-      mappedModel = 'gemini-3.8-flash-medium';
-      mappedEnum = 'MODEL_PLACEHOLDER_M319';
-    } else if (rawModel === 'gemini-4-argon' || rawModel.includes('argon')) {
-      // Argon = Frontier Argon / Claude Sonnet tier
-      mappedModel = '95a4c0abcba24364';
-      mappedEnum = 'MODEL_PLACEHOLDER_M198';
-    } else if (KNOWN_UPSTREAM_MODELS[rawModel]) {
-      mappedModel = KNOWN_UPSTREAM_MODELS[rawModel];
+    // Default models: MUST pass through to Google Cloud Code completely untouched!
+    if (rawModel.startsWith('gemini-3.') || rawModel.startsWith('gemini-2.') || rawModel.startsWith('gemma-') || rawModel.startsWith('claude-')) {
+      return { buffer: buf, originalModel: rawModel, mappedModel: rawModel };
     }
 
-    if (mappedModel) {
-      if (json.model) json.model = mappedModel;
-      if (hasReq && json.request.model) json.request.model = mappedModel;
+    let mappedEnum = null;
+    let fallbackModel = 'gemini-3.1-pro';
+
+    if (rawModel.includes('hydrogen')) {
+      mappedEnum = 'MODEL_PLACEHOLDER_M318';
+      fallbackModel = 'gemini-3.1-pro';
+    } else if (rawModel.includes('carbon')) {
+      mappedEnum = 'MODEL_PLACEHOLDER_M319';
+      fallbackModel = 'gemini-3.8-flash-medium';
+    } else if (rawModel.includes('argon')) {
+      mappedEnum = 'MODEL_PLACEHOLDER_M198';
+      fallbackModel = 'gemini-3.1-pro';
+    }
+
+    if (mappedEnum) {
       if (hasReq && json.request.labels) {
-        if (mappedEnum) json.request.labels.model_enum = mappedEnum;
+        json.request.labels.model_enum = mappedEnum;
       }
       return {
         buffer: Buffer.from(JSON.stringify(json), 'utf8'),
         originalModel: rawModel,
-        mappedModel,
+        mappedModel: rawModel,
+        fallbackModel,
       };
     }
   } catch { }
@@ -1296,18 +1181,18 @@ async function forwardToGoogleCloudCode(req, res, reqBuffer, timeoutMs = 300000,
 
       let aborted = false;
       const upstreamReq = https.request(options, async (upstreamRes) => {
-        // Auto-failover on 404 for Argon/hash models: retry with gemini-3.1-pro-advanced
-        if (upstreamRes.statusCode === 404 && mappedInfo.mappedModel === '95a4c0abcba24364' && attempt <= 2) {
-          console.warn(`[JIGIT Gateway] Upstream 404 on Argon hash (95a4c0abcba24364). Auto-failing over to gemini-3.1-pro-advanced...`);
+        // Auto-failover on 404 for canary / gated models: fallback to supported tier without failing the turn
+        if (upstreamRes.statusCode === 404 && mappedInfo.fallbackModel && attempt <= 2) {
+          console.warn(`[geminUp Gateway] Upstream 404 on ${mappedInfo.originalModel}. Auto-failing over to ${mappedInfo.fallbackModel}...`);
           try {
             const json = JSON.parse(reqBuffer.toString('utf8'));
-            const hasReq = json.request && typeof json.request === 'object';
-            if (json.model) json.model = 'gemini-3.1-pro-advanced';
-            if (hasReq && json.request.model) json.request.model = 'gemini-3.1-pro-advanced';
-            if (hasReq && json.request.labels) json.request.labels.model_enum = 'MODEL_PLACEHOLDER_M318';
+            const hasReq = json.request && typeof json.request === 'object' && json.request !== null;
+            if (json.model) json.model = mappedInfo.fallbackModel;
+            if (hasReq && json.request.model) json.request.model = mappedInfo.fallbackModel;
             activeBuffer = Buffer.from(JSON.stringify(json), 'utf8');
-            mappedInfo.mappedModel = 'gemini-3.1-pro-advanced';
-            upstreamRes.resume(); // discard response body
+            mappedInfo.originalModel = mappedInfo.fallbackModel;
+            delete mappedInfo.fallbackModel; // prevent infinite loop
+            upstreamRes.resume(); // discard 404 body
             const retryOk = await tryForward();
             return resolve(retryOk);
           } catch { }

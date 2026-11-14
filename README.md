@@ -94,6 +94,11 @@ socks5://username:password@host:port
 
 Пункт 5 переключает маршрутизацию YouTube. Настройка по умолчанию выключена, сохраняется между обновлениями и применяется без повторного ввода SOCKS5. После переключения перезапустите открытые браузеры.
 
+Пункт 6 включает разблокировку моделей Gemini 4 (Hydrogen, Carbon, Argon) в интерфейсе Antigravity IDE:
+- **Нативный выбор уровня рассуждения (Reasoning Level):** модели Gemini 4 поддерживают переключатель Thinking Level (Off / Low / Medium / High) прямо в интерфейсе Antigravity.
+- **Полная изоляция дефолтных моделей:** стандартные модели Google (`Gemini 3.8 Flash`, `Gemini 3.1 Pro` и др.) остаются в своих исходных группах, работают без вмешательства и не подменяются прокси.
+- **Отказоустойчивость (404 Failover):** если Google Cloud Code временно ограничивает прямой вызов канареечных строк Gemini 4, шлюз на лету переключается на доступный upstream-уровень без прерывания генерации и без ошибки HTTP 404.
+
 Пункт 8 правит `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами при необходимости; пункт 8 позволяет применить или откатить патч в один клик. Поиск бинарников выполняется строго при выборе пункта 8.
 
 ### 8. Jewish Tokenizer: Context Compression Proxy (Еврейский Токенизатор)
@@ -327,21 +332,31 @@ Download and run `geminUp-bootstrap.bat`. It will:
 ## Menu
 
 ```text
-1. Enter SOCKS5 and enable (Full: Web + Antigravity)
-2. Enter SOCKS5 and enable Web only (Google sites without Antigravity)
-3. Switch routing mode (Full <-> Web only)
-4. Change SOCKS5
-5. Disable and remove from autostart
-6. Download/apply latest update and restart
-7. Enable YouTube routing (available in both Full and Web-only modes)
-8. Patch Antigravity binaries
-9. Roll back Antigravity binary patch
-10. Jewish Tokenizer: Context Compression Proxy
+--- [ 1. PROXY & NETWORK ] ---
+1. Start full proxy (Web + Antigravity)
+2. Web-only mode (Google sites only, Antigravity unproxied)
+3. Change SOCKS5 server / credentials
+4. Stop proxy and disable autostart
+5. Toggle YouTube routing [Status: ENABLED/DISABLED]
+
+--- [ 2. ANTIGRAVITY & MODELS ] ---
+6. Unlock Gemini 4 models (Hydrogen, Carbon, Argon) [ACTIVE/OFF]
+7. Jewish Tokenizer (context compression & token savings) [ACTIVE/OFF]
+8. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
+
+--- [ 3. SYSTEM ] ---
+9. Check for geminUp updates
+0. Exit
 ```
 
-Option 5 toggles between `Enable YouTube routing` and `Disable YouTube routing`. It is disabled by default, persists across updates, and can be changed without entering the SOCKS5 proxy again. After changing it, fully restart all open browsers so they close existing connections.
+Option 5 toggles YouTube routing. It is disabled by default, persists across updates, and can be changed without entering the SOCKS5 proxy again. After changing it, fully restart all open browsers so they close existing connections.
 
-Items 6 and 7 patch `language_server*.exe` and `agy.exe`: the protobuf field `ineligible` is rewritten as `inexigible`. The strings are the same length, so the file size and layout do not change. Enable and Refresh apply the patch automatically; item 6 runs it on its own, and item 7 restores `ineligible`. The same rewrite clears other Antigravity client errors tied to that field, including the ineligible-account state (`SET_INELIGIBLE` / `ineligibleTiers`). If the install is not found, the menu asks for the binary or its folder. Prefix a folder with `scan ` only when the usual locations are not enough.
+Option 6 activates Gemini 4 Frontier model unlocking (Hydrogen, Carbon, Argon) in the Antigravity IDE UI:
+- **Native Reasoning Level Controls:** unlocked Gemini 4 models fully support the Thinking Level selector (Off / Low / Medium / High) directly in the Antigravity interface.
+- **Uncompromised Default Models:** standard Google models (`Gemini 3.8 Flash`, `Gemini 3.1 Pro`, etc.) remain in their native default groups with zero proxy interception or modifications.
+- **Robust 404 Failover:** if Google Cloud Code restricts direct canary model identifiers, the gateway automatically falls back to the eligible upstream tier within the same generation stream, completely eliminating HTTP 404 interruptions.
+
+Option 8 patches `language_server*.exe` and `agy.exe`: the protobuf field `ineligible` is rewritten as `inexigible`. The strings are the same length, so the file size and layout do not change. Enable and Refresh apply the patch automatically; item 8 runs it on its own or rolls back. Binary scanning is executed exclusively when selecting Option 8.
 
 ### 8. Jewish Tokenizer: Context Compression Proxy
 
