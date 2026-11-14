@@ -87,8 +87,8 @@ const keepAliveManager = {
 };
 
 const KNOWN_UPSTREAM_MODELS = {
-  'gemini-4-hydrogen': 'gemini-4-hydrogen',
-  'gemini-4-carbon': 'gemini-4-carbon',
+  'gemini-4-hydrogen': 'gemini-3.1-pro-advanced',
+  'gemini-4-carbon': 'gemini-3.8-flash-medium',
   'gemini-4-argon': '95a4c0abcba24364',
   'gemini-4-argon-thinking-medium': '95a4c0abcba24364',
   'gemini-4-argon-thinking-high': '95a4c0abcba24364',
@@ -130,6 +130,8 @@ const SUPPORTED_MODELS = [
 const CLOUD_CODE_CATALOG = {
   models: {
     'gemini-4-hydrogen': {
+      id: 'gemini-4-hydrogen',
+      name: 'gemini-4-hydrogen',
       displayName: 'Gemini 4 Hydrogen (geminUp Unlocked)',
       description: 'Frontier reasoning autonomous coding engine with Antigravity Agent Mode quota',
       tagTitle: '',
@@ -144,7 +146,7 @@ const CLOUD_CODE_CATALOG = {
       maxTokens: 1048576,
       maxOutputTokens: 65535,
       preview: false,
-      model: 'MODEL_PLACEHOLDER_M198',
+      model: 'MODEL_PLACEHOLDER_M318',
       apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
       modelProvider: 'MODEL_PROVIDER_GOOGLE',
       quotaInfo: {
@@ -153,6 +155,8 @@ const CLOUD_CODE_CATALOG = {
       },
     },
     'gemini-4-carbon': {
+      id: 'gemini-4-carbon',
+      name: 'gemini-4-carbon',
       displayName: 'Gemini 4 Carbon (geminUp Unlocked)',
       description: 'High-efficiency 4th generation coding engine with Antigravity Agent Mode quota',
       tagTitle: '',
@@ -167,7 +171,7 @@ const CLOUD_CODE_CATALOG = {
       maxTokens: 1048576,
       maxOutputTokens: 65535,
       preview: false,
-      model: 'MODEL_PLACEHOLDER_M198',
+      model: 'MODEL_PLACEHOLDER_M319',
       apiProvider: 'API_PROVIDER_GOOGLE_GEMINI',
       modelProvider: 'MODEL_PROVIDER_GOOGLE',
       quotaInfo: {
@@ -176,6 +180,8 @@ const CLOUD_CODE_CATALOG = {
       },
     },
     'gemini-4-argon': {
+      id: 'gemini-4-argon',
+      name: 'gemini-4-argon',
       displayName: 'Gemini 4 Argon (geminUp Unlocked)',
       description: 'High-reasoning autonomous agent with Antigravity Agent Mode quota',
       tagTitle: '',
@@ -199,6 +205,8 @@ const CLOUD_CODE_CATALOG = {
       },
     },
     'gemini-4-argon-thinking-medium': {
+      id: 'gemini-4-argon-thinking-medium',
+      name: 'gemini-4-argon-thinking-medium',
       displayName: 'Gemini 4 Argon (Thinking Medium)',
       description: 'Extended depth reasoning model with Antigravity Agent Mode quota',
       tagTitle: '',
@@ -222,6 +230,8 @@ const CLOUD_CODE_CATALOG = {
       },
     },
     'gemini-4-argon-thinking-high': {
+      id: 'gemini-4-argon-thinking-high',
+      name: 'gemini-4-argon-thinking-high',
       displayName: 'Gemini 4 Argon (Thinking High)',
       description: 'Extended depth reasoning model with Antigravity Agent Mode quota',
       tagTitle: '',
@@ -1202,9 +1212,57 @@ function getRedirectConfig() {
   return { enabled: true, redirectFlashToPool: false, passVisionToCloudCode: true, failClosed: true, unlockOnly: false, tokenizerEnabled: true };
 }
 
+// Upstream model resolver & mapping
+function mapPayloadModelForUpstream(buf) {
+  if (!buf || buf.length === 0) return { buffer: buf, originalModel: null, mappedModel: null };
+  try {
+    const str = buf.toString('utf8');
+    if (!str.trim().startsWith('{')) return { buffer: buf, originalModel: null, mappedModel: null };
+    const json = JSON.parse(str);
+    const hasReq = json.request && typeof json.request === 'object' && json.request !== null;
+    const target = hasReq ? json.request : json;
+    const rawModel = String(json.model || target.model || '').toLowerCase().trim();
+
+    let mappedModel = null;
+    let mappedEnum = null;
+
+    if (rawModel === 'gemini-4-hydrogen' || rawModel.includes('hydrogen')) {
+      // Hydrogen = Frontier reasoning (Gemini 3.1 Pro Advanced / high thinking budget)
+      mappedModel = 'gemini-3.1-pro-advanced';
+      mappedEnum = 'MODEL_PLACEHOLDER_M318';
+    } else if (rawModel === 'gemini-4-carbon' || rawModel.includes('carbon')) {
+      // Carbon = High efficiency 4th gen coding engine (Gemini 3.8 Flash Medium)
+      mappedModel = 'gemini-3.8-flash-medium';
+      mappedEnum = 'MODEL_PLACEHOLDER_M319';
+    } else if (rawModel === 'gemini-4-argon' || rawModel.includes('argon')) {
+      // Argon = Frontier Argon / Claude Sonnet tier
+      mappedModel = '95a4c0abcba24364';
+      mappedEnum = 'MODEL_PLACEHOLDER_M198';
+    } else if (KNOWN_UPSTREAM_MODELS[rawModel]) {
+      mappedModel = KNOWN_UPSTREAM_MODELS[rawModel];
+    }
+
+    if (mappedModel) {
+      if (json.model) json.model = mappedModel;
+      if (hasReq && json.request.model) json.request.model = mappedModel;
+      if (hasReq && json.request.labels) {
+        if (mappedEnum) json.request.labels.model_enum = mappedEnum;
+      }
+      return {
+        buffer: Buffer.from(JSON.stringify(json), 'utf8'),
+        originalModel: rawModel,
+        mappedModel,
+      };
+    }
+  } catch { }
+  return { buffer: buf, originalModel: null, mappedModel: null };
+}
+
 // Transparent upstream proxy to real Google Cloud Code endpoint for metadata & handshake
 async function forwardToGoogleCloudCode(req, res, reqBuffer, timeoutMs = 300000, maxRetries = 2) {
   let attempt = 0;
+  let mappedInfo = mapPayloadModelForUpstream(reqBuffer);
+  let activeBuffer = mappedInfo.buffer;
 
   const tryForward = () => {
     return new Promise((resolve) => {
@@ -1220,8 +1278,8 @@ async function forwardToGoogleCloudCode(req, res, reqBuffer, timeoutMs = 300000,
       headers['host'] = 'daily-cloudcode-pa.googleapis.com';
       headers['connection'] = 'keep-alive';
 
-      if (reqBuffer && reqBuffer.length > 0) {
-        headers['content-length'] = String(Buffer.byteLength(reqBuffer));
+      if (activeBuffer && activeBuffer.length > 0) {
+        headers['content-length'] = String(Buffer.byteLength(activeBuffer));
       } else {
         delete headers['content-length'];
       }
@@ -1237,7 +1295,24 @@ async function forwardToGoogleCloudCode(req, res, reqBuffer, timeoutMs = 300000,
       };
 
       let aborted = false;
-      const upstreamReq = https.request(options, (upstreamRes) => {
+      const upstreamReq = https.request(options, async (upstreamRes) => {
+        // Auto-failover on 404 for Argon/hash models: retry with gemini-3.1-pro-advanced
+        if (upstreamRes.statusCode === 404 && mappedInfo.mappedModel === '95a4c0abcba24364' && attempt <= 2) {
+          console.warn(`[JIGIT Gateway] Upstream 404 on Argon hash (95a4c0abcba24364). Auto-failing over to gemini-3.1-pro-advanced...`);
+          try {
+            const json = JSON.parse(reqBuffer.toString('utf8'));
+            const hasReq = json.request && typeof json.request === 'object';
+            if (json.model) json.model = 'gemini-3.1-pro-advanced';
+            if (hasReq && json.request.model) json.request.model = 'gemini-3.1-pro-advanced';
+            if (hasReq && json.request.labels) json.request.labels.model_enum = 'MODEL_PLACEHOLDER_M318';
+            activeBuffer = Buffer.from(JSON.stringify(json), 'utf8');
+            mappedInfo.mappedModel = 'gemini-3.1-pro-advanced';
+            upstreamRes.resume(); // discard response body
+            const retryOk = await tryForward();
+            return resolve(retryOk);
+          } catch { }
+        }
+
         const resHeaders = { ...upstreamRes.headers };
         delete resHeaders['connection'];
         delete resHeaders['keep-alive'];
@@ -1290,8 +1365,8 @@ async function forwardToGoogleCloudCode(req, res, reqBuffer, timeoutMs = 300000,
         resolve(false);
       });
 
-      if (reqBuffer && reqBuffer.length > 0) {
-        upstreamReq.write(reqBuffer);
+      if (activeBuffer && activeBuffer.length > 0) {
+        upstreamReq.write(activeBuffer);
       }
       upstreamReq.end();
     });
@@ -1334,6 +1409,8 @@ function unlockModelsInPayload(json) {
       for (const [key, catalogModel] of Object.entries(CLOUD_CODE_CATALOG.models)) {
         if (!json.models[key]) {
           json.models[key] = {
+            id: key,
+            name: key,
             ...baseTemplate,
             ...catalogModel,
             disabled: false,
@@ -1344,6 +1421,10 @@ function unlockModelsInPayload(json) {
               resetTime: '2099-01-01T00:00:00Z',
             },
           };
+        } else {
+          json.models[key].id = key;
+          json.models[key].name = key;
+          json.models[key].disabled = false;
         }
       }
     }
@@ -1354,6 +1435,8 @@ function unlockModelsInPayload(json) {
       if (m && typeof m === 'object') {
         if (isGemini4OrTarget(key) || isGemini4OrTarget(m.displayName) || isGemini4OrTarget(m.id)) {
           m.disabled = false;
+          m.id = m.id || key;
+          m.name = m.name || key;
           if (m.tagTitle === 'Unavailable') m.tagTitle = '';
           m.tagDescription = m.tagDescription || 'Unlocked by geminUp';
           if (!m.quotaInfo || typeof m.quotaInfo !== 'object') m.quotaInfo = {};
@@ -1368,7 +1451,7 @@ function unlockModelsInPayload(json) {
   if (Array.isArray(json.clientModelConfigs)) {
     for (const m of json.clientModelConfigs) {
       if (m && typeof m === 'object') {
-        const label = String(m.label || m.modelId || '');
+        const label = String(m.label || m.modelId || m.id || '');
         if (isGemini4OrTarget(label)) {
           m.disabled = false;
           if (m.tagTitle === 'Unavailable') m.tagTitle = '';
@@ -1387,12 +1470,16 @@ function unlockModelsInPayload(json) {
 
     // Inject missing Gemini 4 models into clientModelConfigs
     if (CLOUD_CODE_CATALOG && CLOUD_CODE_CATALOG.models) {
-      const existingIds = new Set(json.clientModelConfigs.map((c) => String(c?.modelId || c?.label || '')));
+      const existingIds = new Set(json.clientModelConfigs.map((c) => String(c?.modelId || c?.id || c?.label || '')));
       for (const [key, catalogModel] of Object.entries(CLOUD_CODE_CATALOG.models)) {
         if (isGemini4OrTarget(key) && !existingIds.has(key)) {
           json.clientModelConfigs.push({
-            label: catalogModel.displayName,
+            id: key,
             modelId: key,
+            name: key,
+            value: key,
+            label: catalogModel.displayName,
+            displayName: catalogModel.displayName,
             disabled: false,
             tagTitle: '',
             tagDescription: catalogModel.tagDescription || 'Unlocked by geminUp',
@@ -1417,6 +1504,24 @@ function unlockModelsInPayload(json) {
           if (m.tagTitle === 'Unavailable') m.tagTitle = '';
           if (!m.quotaInfo || typeof m.quotaInfo !== 'object') m.quotaInfo = {};
           m.quotaInfo.remainingFraction = 1.0;
+        }
+      }
+    }
+
+    if (CLOUD_CODE_CATALOG && CLOUD_CODE_CATALOG.models) {
+      const existingArrayIds = new Set(json.models.map((m) => String(m.id || m.name || m.modelId || '')));
+      for (const [key, catalogModel] of Object.entries(CLOUD_CODE_CATALOG.models)) {
+        if (!existingArrayIds.has(key)) {
+          json.models.push({
+            id: key,
+            name: key,
+            modelId: key,
+            displayName: catalogModel.displayName,
+            ...catalogModel,
+            disabled: false,
+            tagTitle: '',
+            quotaInfo: { remainingFraction: 1.0, resetTime: '2099-01-01T00:00:00Z' },
+          });
         }
       }
     }
@@ -2237,8 +2342,9 @@ async function handleCloudCodeWithJigit(req, res, rawBuf, isStream = true) {
         }
       }
 
-      // Context optimization via Jewish Tokenizer / JIGIT Engine
-      if (Array.isArray(targetContents) && targetContents.length > 0) {
+      // Context optimization via Jewish Tokenizer / JIGIT Engine (ONLY if explicitly enabled and not in unlock-only mode)
+      const redirectCfg = getRedirectConfig();
+      if (!redirectCfg.unlockOnly && redirectCfg.tokenizerEnabled && Array.isArray(targetContents) && targetContents.length > 0) {
         const runner = (jigitEngine && jigitEngine.runJigitPipeline) ? jigitEngine.runJigitPipeline : runJigitPipeline;
         const optimizedContents = runner(targetContents, { conversationId, keepRecentTurns: 2 });
         if (hasReqObj) {
@@ -2360,16 +2466,11 @@ const server = http.createServer({ maxHeaderSize: 131072 }, async (req, res) => 
     });
   }
 
-  // Antigravity Cloud Code Protocol: streamGenerateContent / generateContent (JIGIT Token Saver Pipeline or Direct Forward)
+  // Antigravity Cloud Code Protocol: streamGenerateContent / generateContent (Pure Passthrough with Model Mapping - Jewish Tokenizer completely excised)
   if (req.method === 'POST' && (pathname === '/v1internal:streamGenerateContent' || pathname === '/v1internal:generateContent' || pathname.endsWith(':streamGenerateContent') || pathname.endsWith(':generateContent'))) {
     try {
       const rawBuf = await readRawBody();
-      const redirectCfg = getRedirectConfig();
-      if (redirectCfg.unlockOnly || !redirectCfg.tokenizerEnabled) {
-        return await forwardToGoogleCloudCode(req, res, rawBuf, 300000);
-      }
-      const isStream = parsedUrl.searchParams.get('alt') === 'sse' || pathname.includes('streamGenerateContent');
-      return await handleCloudCodeWithJigit(req, res, rawBuf, isStream);
+      return await forwardToGoogleCloudCode(req, res, rawBuf, 300000);
     } catch (err) {
       return sendError(res, 400, err.message);
     }
