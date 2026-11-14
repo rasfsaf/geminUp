@@ -75,21 +75,26 @@ socks5://username:password@host:port
 ## Меню
 
 ```text
-1. Enter SOCKS5 and enable (Full: Web + Antigravity)
-2. Enter SOCKS5 and enable Web only (Google sites without Antigravity)
-3. Switch routing mode (Full <-> Web only)
-4. Change SOCKS5
-5. Disable and remove from autostart
-6. Download/apply latest update and restart
-7. Enable YouTube routing (available in both Full and Web-only modes)
-8. Patch Antigravity binaries
-9. Roll back Antigravity binary patch
-10. Jewish Tokenizer: Context Compression Proxy
+--- [ 1. PROXY & NETWORK ] ---
+1. Start full proxy (Web + Antigravity)
+2. Web-only mode (Google sites only, Antigravity unproxied)
+3. Change SOCKS5 server / credentials
+4. Stop proxy and disable autostart
+5. Toggle YouTube routing [Status: ENABLED/DISABLED]
+
+--- [ 2. ANTIGRAVITY & MODELS ] ---
+6. Unlock Gemini 4 models (Hydrogen, Carbon, Argon) [ACTIVE/OFF]
+7. Jewish Tokenizer (context compression & token savings) [ACTIVE/OFF]
+8. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
+
+--- [ 3. SYSTEM ] ---
+9. Check for geminUp updates
+0. Exit
 ```
 
-Пункт 5 переключается между `Enable YouTube routing` и `Disable YouTube routing`. Настройка по умолчанию выключена, сохраняется между обновлениями и применяется без повторного ввода SOCKS5. После переключения полностью перезапусти открытые браузеры, чтобы они закрыли старые соединения.
+Пункт 5 переключает маршрутизацию YouTube. Настройка по умолчанию выключена, сохраняется между обновлениями и применяется без повторного ввода SOCKS5. После переключения перезапустите открытые браузеры.
 
-Пункты 6 и 7 правят `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами; пункт 6 запускает его отдельно, пункт 7 возвращает `ineligible`. Та же замена снимает другие клиентские ошибки Antigravity, завязанные на это поле, включая состояние ineligible account (`SET_INELIGIBLE` / `ineligibleTiers`). Если установка не найдена, меню просит путь к exe или к папке. Полный обход папки начинается с `scan `, если обычных мест недостаточно.
+Пункт 8 правит `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами при необходимости; пункт 8 позволяет применить или откатить патч в один клик. Поиск бинарников выполняется строго при выборе пункта 8.
 
 ### 8. Jewish Tokenizer: Context Compression Proxy (Еврейский Токенизатор)
 

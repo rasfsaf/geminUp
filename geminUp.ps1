@@ -1254,13 +1254,10 @@ function Set-ModelUnlockerConfig {
 }
 
 function Test-AntigravityBinaryPatchApplied {
-    $targets = @(Get-AntigravityPatchTargets)
-    if ($targets.Count -eq 0) { $targets = @(Read-AntigravityPatchTargets) }
-    if ($targets.Count -eq 0) { return $false }
-    foreach ($file in $targets) {
-        if (Test-Path -LiteralPath $file.FullName) {
+    foreach ($path in @(Get-AntigravityFastCandidates)) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
             try {
-                $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+                $bytes = [System.IO.File]::ReadAllBytes($path)
                 $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $script:AntigravityPatchTo)
                 if ($hits.Count -gt 0) { return $true }
             } catch { }
@@ -3243,11 +3240,13 @@ function Show-JewishTokenizerMenu {
         catch {
             Write-TransportLog ERROR $_.Exception.Message
             Write-Host ''
-            Write-Host '  Нажмите Enter для возврата в меню...' -ForegroundColor Yellow
+            Write-Host '  Press Enter to return to menu...' -ForegroundColor Yellow
             [void][System.Console]::ReadLine()
         }
     }
-} {
+}
+
+function Show-ModelUnlockerMenu {
     while ($true) {
         Clear-Host
         $status = Get-ArgonBridgeStatus
@@ -3291,7 +3290,7 @@ function Show-JewishTokenizerMenu {
         catch {
             Write-TransportLog ERROR $_.Exception.Message
             Write-Host ''
-            Write-Host '  Нажмите Enter для возврата в меню...' -ForegroundColor Yellow
+            Write-Host '  Press Enter to return to menu...' -ForegroundColor Yellow
             [void][System.Console]::ReadLine()
         }
     }
@@ -3311,33 +3310,33 @@ function Show-Menu {
         Write-Host ''
         
         $state = Read-JsonFile -Path $script:StatePath
-        $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'ВЫКЛ' } else { 'ВКЛ' }
+        $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'ENABLED' } else { 'DISABLED' }
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
         $argonStatus = Get-ArgonBridgeStatus
         $isUnlockOnly = Get-ModelUnlockerOnlyState
         $isArgonActive = $argonStatus.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
-        $tokenizerTag = if ($isArgonActive -and (-not $isUnlockOnly)) { '[АКТИВЕН]' } else { '[ВЫКЛ]' }
-        $unlockerTag = if ($isArgonActive -and $isUnlockOnly) { '[АКТИВЕН]' } else { '[ВЫКЛ]' }
+        $tokenizerTag = if ($isArgonActive -and (-not $isUnlockOnly)) { '[ACTIVE]' } else { '[OFF]' }
+        $unlockerTag = if ($isArgonActive -and $isUnlockOnly) { '[ACTIVE]' } else { '[OFF]' }
         $patchApplied = Test-AntigravityBinaryPatchApplied
-        $binaryPatchTag = if ($patchApplied) { '[ПРИМЕНЕН]' } else { '[НЕ ПРИМЕНЕН]' }
+        $binaryPatchTag = if ($patchApplied) { '[APPLIED]' } else { '[NOT APPLIED]' }
 
-        Write-Host '  --- [ 1. ПРОКСИ И СЕТЬ ] ------------------------------------' -ForegroundColor Cyan
-        Write-Host '  1. Запустить полный прокси (Web + Antigravity)               '
-        Write-Host '  2. Режим Web-only (только Google сайты, без Antigravity)      '
-        Write-Host '  3. Сменить SOCKS5 сервер / учетные данные                    '
-        Write-Host '  4. Остановить прокси и отключить автозапуск                  '
-        Write-Host "  5. Маршрутизация YouTube: переключить [Текущий статус: $youtubeAction]"
+        Write-Host '  --- [ 1. PROXY & NETWORK ] ----------------------------------' -ForegroundColor Cyan
+        Write-Host '  1. Start full proxy (Web + Antigravity)                      '
+        Write-Host '  2. Web-only mode (Google sites only, Antigravity unproxied)   '
+        Write-Host '  3. Change SOCKS5 server / credentials                        '
+        Write-Host '  4. Stop proxy and disable autostart                          '
+        Write-Host "  5. Toggle YouTube routing [Status: $youtubeAction]"
         Write-Host ''
-        Write-Host '  --- [ 2. ANTIGRAVITY & МОДЕЛИ ] -----------------------------' -ForegroundColor Magenta
-        Write-Host "  6. Разблокировка моделей Gemini 4 (Hydrogen, Carbon, Argon) $unlockerTag"
-        Write-Host "  7. Jewish Tokenizer (сжатие контекста и экономия токенов)   $tokenizerTag"
-        Write-Host "  8. Бинарный патч ineligible (региональный анлок)            $binaryPatchTag"
+        Write-Host '  --- [ 2. ANTIGRAVITY & MODELS ] -----------------------------' -ForegroundColor Magenta
+        Write-Host "  6. Unlock Gemini 4 models (Hydrogen, Carbon, Argon)        $unlockerTag"
+        Write-Host "  7. Jewish Tokenizer (context compression & token savings)    $tokenizerTag"
+        Write-Host "  8. Binary ineligible patch (regional bypass)                $binaryPatchTag"
         Write-Host ''
-        Write-Host '  --- [ 3. СИСТЕМА ] ------------------------------------------' -ForegroundColor DarkGray
-        Write-Host '  9. Проверить и установить обновления geminUp'
-        Write-Host '  0. Выход'
+        Write-Host '  --- [ 3. SYSTEM ] -------------------------------------------' -ForegroundColor DarkGray
+        Write-Host '  9. Check for geminUp updates'
+        Write-Host '  0. Exit'
         Write-Host ''
-        $selection = Read-Host 'Выберите действие (1-9, или 0 для выхода)'
+        $selection = Read-Host 'Select option (0-9)'
         try {
             switch ($selection) {
                 '1' {
@@ -3386,11 +3385,11 @@ function Show-Menu {
                 '8' {
                     if ($patchApplied) {
                         Write-Host ''
-                        Write-Host 'Бинарный патч ineligible уже применен к бинарникам Antigravity.' -ForegroundColor Green
-                        Write-Host '  [1] Откатить бинарный патч (Rollback)' -ForegroundColor Yellow
-                        Write-Host '  [2] Переприменить патч повторно (Re-apply)' -ForegroundColor Cyan
-                        Write-Host '  [0] Отмена'
-                        $sub = Read-Host 'Выбор (1/2/0, по умолчанию 1)'
+                        Write-Host 'Ineligible binary patch is already applied to Antigravity binaries.' -ForegroundColor Green
+                        Write-Host '  [1] Rollback binary patch' -ForegroundColor Yellow
+                        Write-Host '  [2] Re-apply binary patch' -ForegroundColor Cyan
+                        Write-Host '  [0] Cancel'
+                        $sub = Read-Host 'Choice (1/2/0, default 1)'
                         if ($sub -eq '2') {
                             Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
                         } elseif ($sub -ne '0') {
@@ -3404,13 +3403,13 @@ function Show-Menu {
                 }
                 '9' { Update-AndRefreshTransport; break }
                 { $_ -in '0', 'q', 'exit' } { return }
-                default { Write-TransportLog WARN 'Введите число от 0 до 9 (или 0 для выхода).'; Start-Sleep -Seconds 2; continue }
+                default { Write-TransportLog WARN 'Enter a number between 0 and 9.'; Start-Sleep -Seconds 2; continue }
             }
         }
         catch {
             Write-TransportLog ERROR $_.Exception.Message
             Write-Host ''
-            Write-Host '  Нажмите Enter для возврата в меню...' -ForegroundColor Yellow
+            Write-Host '  Press Enter to return to menu...' -ForegroundColor Yellow
             [void][System.Console]::ReadLine()
         }
     }
