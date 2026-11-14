@@ -1080,40 +1080,72 @@ function Invoke-AntigravityAsarPatch {
         return $false
     }
 
-    $s1 = "            '--cloud_code_endpoint',`n            'https://daily-cloudcode-pa.googleapis.com',`n            '--enable_sidecars',`n        ];`n        // Point the LS at the main process' host bridge server. The LS tolerates"
-    $s2Prefix = "            '--cloud_code_endpoint',`n            process.env.ARGON_ENDPOINT||'https://daily-cloudcode-pa.googleapis.com',`n            '--enable_sidecars',`n        ];`n        // geminUp router: "
-    $s2Padded = $s2Prefix.PadRight($s1.Length, ' ')
+    # Marker set 1: Antigravity 2.31+ / 2.32+ (dist/lsDefaults.js base flags)
+    $modernOriginal = ("// Every LS's base flags. No Electron imports: pure modules use this file.`n" +
+        "Object.defineProperty(exports, `"`_`_esModule`", { value: true });`n" +
+        "exports.LS_CLOUD_CODE_ENDPOINT = exports.LS_API_SERVER_URL = void 0;`n" +
+        "exports.baseLsArgs = baseLsArgs;`n" +
+        "exports.LS_API_SERVER_URL = 'https://generativelanguage.googleapis.com';`n" +
+        "exports.LS_CLOUD_CODE_ENDPOINT = 'https://daily-cloudcode-pa.googleapis.com';")
 
-    $from = if ($Direction -eq 'Apply') { $s1 } else { $s2Padded }
-    $to = if ($Direction -eq 'Apply') { $s2Padded } else { $s1 }
+    $modernCore = ("Object.defineProperty(exports, `"`_`_esModule`", { value: true });`n" +
+        "exports.LS_CLOUD_CODE_ENDPOINT = exports.LS_API_SERVER_URL = void 0;`n" +
+        "exports.baseLsArgs = baseLsArgs;`n" +
+        "exports.LS_API_SERVER_URL = 'https://generativelanguage.googleapis.com';`n" +
+        "exports.LS_CLOUD_CODE_ENDPOINT = process.env.ARGON_ENDPOINT || 'https://daily-cloudcode-pa.googleapis.com';")
+
+    $commentPrefix = "// geminUp router"
+    $padLen = $modernOriginal.Length - $modernCore.Length - $commentPrefix.Length - 1
+    $modernPatched = ($commentPrefix + (' ' * $padLen) + "`n" + $modernCore)
+
+    # Marker set 2: Legacy Antigravity 2.2x (dist/languageServer.js inline args)
+    $legacyOriginal = "            '--cloud_code_endpoint',`n            'https://daily-cloudcode-pa.googleapis.com',`n            '--enable_sidecars',`n        ];`n        // Point the LS at the main process' host bridge server. The LS tolerates"
+    $legacyPrefix = "            '--cloud_code_endpoint',`n            process.env.ARGON_ENDPOINT||'https://daily-cloudcode-pa.googleapis.com',`n            '--enable_sidecars',`n        ];`n        // geminUp router: "
+    $legacyPatched = $legacyPrefix.PadRight($legacyOriginal.Length, ' ')
 
     $bytes = [System.IO.File]::ReadAllBytes($targetPath)
-    $fromBytes = [System.Text.Encoding]::UTF8.GetBytes($from)
-    $toBytes = [System.Text.Encoding]::UTF8.GetBytes($to)
+    $patchPairs = @(
+        @{ Original = $modernOriginal; Patched = $modernPatched },
+        @{ Original = $legacyOriginal; Patched = $legacyPatched }
+    )
 
-    $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $fromBytes)
-    if ($hits.Count -eq 0) {
+    $appliedAny = $false
+    foreach ($pair in $patchPairs) {
+        $from = if ($Direction -eq 'Apply') { $pair.Original } else { $pair.Patched }
+        $to = if ($Direction -eq 'Apply') { $pair.Patched } else { $pair.Original }
+
+        $fromBytes = [System.Text.Encoding]::UTF8.GetBytes($from)
+        $toBytes = [System.Text.Encoding]::UTF8.GetBytes($to)
+
+        $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $fromBytes)
+        if ($hits.Count -gt 0) {
+            $backup = "${targetPath}.bak"
+            if (-not (Test-Path -LiteralPath $backup)) {
+                Write-Host '  writing app.asar backup...' -ForegroundColor DarkCyan
+                Copy-Item -LiteralPath $targetPath -Destination $backup -ErrorAction Stop
+            }
+
+            foreach ($hit in $hits) {
+                [Buffer]::BlockCopy($toBytes, 0, $bytes, $hit, $toBytes.Length)
+            }
+
+            [System.IO.File]::WriteAllBytes($targetPath, $bytes)
+            Write-Host "  [OK] app.asar: patched Cloud Code router hook (replacements=$($hits.Count))" -ForegroundColor Green
+            $appliedAny = $true
+            break
+        }
+
         $already = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $toBytes)
         if ($already.Count -gt 0) {
             Write-Host "  [OK] app.asar is already in the requested ($Direction) state" -ForegroundColor Green
             return $true
         }
+    }
+
+    if (-not $appliedAny) {
         Write-Warning "  ${targetPath}: Cloud Code endpoint marker not found, file skipped."
         return $false
     }
-
-    $backup = "${targetPath}.bak"
-    if (-not (Test-Path -LiteralPath $backup)) {
-        Write-Host '  writing app.asar backup...' -ForegroundColor DarkCyan
-        Copy-Item -LiteralPath $targetPath -Destination $backup -ErrorAction Stop
-    }
-
-    foreach ($hit in $hits) {
-        [Buffer]::BlockCopy($toBytes, 0, $bytes, $hit, $toBytes.Length)
-    }
-
-    [System.IO.File]::WriteAllBytes($targetPath, $bytes)
-    Write-Host "  [OK] app.asar: patched Cloud Code router hook (replacements=$($hits.Count))" -ForegroundColor Green
     return $true
 }
 
