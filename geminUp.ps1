@@ -1286,16 +1286,34 @@ function Set-ModelUnlockerConfig {
 }
 
 function Test-AntigravityBinaryPatchApplied {
-    foreach ($path in @(Get-AntigravityFastCandidates)) {
-        if (Test-Path -LiteralPath $path -PathType Leaf) {
-            try {
-                $bytes = [System.IO.File]::ReadAllBytes($path)
-                $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $script:AntigravityPatchTo)
-                if ($hits.Count -gt 0) { return $true }
-            } catch { }
+    # Fast cached check: avoid reading 100MB executable on every menu refresh
+    $target = $null
+    foreach ($cand in @(Get-AntigravityFastCandidates)) {
+        if (Test-Path -LiteralPath $cand -PathType Leaf) {
+            $target = $cand
+            break
         }
     }
-    return $false
+    if (-not $target) { return $false }
+
+    $targetItem = Get-Item -LiteralPath $target -ErrorAction SilentlyContinue
+    if (-not $targetItem) { return $false }
+
+    if ($null -ne $script:CachedPatchApplied -and
+        $null -ne $script:CachedPatchFileTime -and
+        $script:CachedPatchFileTime -eq $targetItem.LastWriteTimeUtc.Ticks) {
+        return [bool]$script:CachedPatchApplied
+    }
+
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($target)
+        $hits = @(Find-AntigravityMarkerOffsets -Haystack $bytes -Needle $script:AntigravityPatchTo)
+        $script:CachedPatchApplied = ($hits.Count -gt 0)
+        $script:CachedPatchFileTime = $targetItem.LastWriteTimeUtc.Ticks
+        return [bool]$script:CachedPatchApplied
+    } catch {
+        return $false
+    }
 }
 
 function Broadcast-EnvironmentChange {
@@ -1508,16 +1526,15 @@ function Set-AntigravityArgonRouting {
         } elseif ($runningLs.Count -gt 0) {
             $runningLs | Stop-Process -Force -ErrorAction SilentlyContinue
             if (-not $Silent) {
-                Write-Host '  Language server recycled to adopt local Jewish Tokenizer proxy.' -ForegroundColor DarkCyan
+                Write-Host '  Language server recycled to adopt local Models Gateway proxy.' -ForegroundColor DarkCyan
             }
         }
 
         if (-not $Silent) {
             Write-Host ''
-            Write-TransportLog OK 'Jewish Tokenizer (Antigravity Token Saver Proxy): ENABLED.'
-            Write-Host '  All Antigravity requests are transparently routed through local Jewish Tokenizer.' -ForegroundColor Green
-            Write-Host '  JIGIT Engine compresses oversized tool outputs and files into local capsules.' -ForegroundColor Green
-            Write-Host '  Saves 60% - 90% prompt tokens on each request using native IDE credentials.' -ForegroundColor Green
+            Write-TransportLog OK 'Antigravity Models Gateway: ENABLED.'
+            Write-Host '  Antigravity requests are routed through local Models Gateway (Claude 4.6, Flash 3.8, GPT-OSS).' -ForegroundColor Green
+            Write-Host '  Pure pass-through mode: raw prompts preserved with zero compression.' -ForegroundColor Green
             Write-Host '  Restart Antigravity IDE if language server does not restart automatically.' -ForegroundColor Yellow
             Write-Host ''
         }
@@ -1535,7 +1552,7 @@ function Set-AntigravityArgonRouting {
 
         if (-not $Silent) {
             Write-Host ''
-            Write-TransportLog OK 'Jewish Tokenizer (Antigravity Token Saver Proxy): DISABLED.'
+            Write-TransportLog OK 'Antigravity Models Gateway: DISABLED.'
             Write-Host '  Antigravity requests will go directly to Google Cloud backend without proxy.' -ForegroundColor White
             Write-Host '  Restart Antigravity IDE to complete the switch.' -ForegroundColor Yellow
             Write-Host ''
@@ -2656,19 +2673,19 @@ function Stop-ArgonBridge {
 
     if (-not $Silent) {
         if ($stoppedAny) {
-            Write-TransportLog OK 'Jewish Tokenizer process stopped.'
+            Write-TransportLog OK 'Argon Gateway process stopped.'
         } else {
-            Write-TransportLog INFO 'Jewish Tokenizer is not running.'
+            Write-TransportLog INFO 'Argon Gateway is not running.'
         }
         if (-not $SkipSonnetSync) {
-            Write-TransportLog OK 'Auto-disabled Jewish Tokenizer Antigravity proxy routing.'
+            Write-TransportLog OK 'Auto-disabled Argon Gateway Antigravity proxy routing.'
         }
     }
 }
 
 <# =========================================================================
    [ARGON PIPELINE: DISABLED] Google account pool and cookie management.
-   Replaced by Jewish Tokenizer (JIGIT Context Compression Proxy).
+   Reserved for future multi-account pool proxying.
    =========================================================================
 function Add-ArgonAccount {
     Assert-SupportedWindows
@@ -3042,242 +3059,6 @@ function Invoke-ArgonKeepAlive {
 }
 ========================================================================= #>
 
-function Add-ArgonAccount {
-    Write-TransportLog INFO "Google account cookies are no longer needed. Jewish Tokenizer operates directly via native Antigravity IDE authorization."
-}
-
-function Show-ArgonAccounts {
-    Write-TransportLog INFO "Account pool is disabled. Jewish Tokenizer uses native Antigravity credentials."
-}
-
-function Remove-ArgonAccount {
-    Write-TransportLog INFO "Account pool is disabled."
-}
-
-function Invoke-ArgonKeepAlive {
-    Write-TransportLog INFO "Keep-alive is not needed in native Antigravity mode."
-}
-
-function Test-JewishTokenizer {
-    $status = Get-ArgonBridgeStatus
-    if (-not $status.Listening) {
-        Write-TransportLog WARN 'Jewish Tokenizer is not running. Select Option 1 in the Tokenizer menu to start it.'
-        return
-    }
-
-    Write-TransportLog INFO "Connecting to Jewish Tokenizer proxy at http://127.0.0.1:$($script:ArgonListenPort)..."
-    try {
-        $sw = [Diagnostics.Stopwatch]::StartNew()
-        $healthResp = Invoke-RestMethod -Uri "http://127.0.0.1:$($script:ArgonListenPort)/health" -Method Get -TimeoutSec 5 -ErrorAction Stop
-        $sw.Stop()
-
-        Write-Host ''
-        Write-Host '--- Jewish Tokenizer Diagnostic ---' -ForegroundColor Green
-        Write-Host "Proxy Name:    $($healthResp.name)" -ForegroundColor Cyan
-        Write-Host "Version:       $($healthResp.version)" -ForegroundColor Cyan
-        Write-Host "Mode:          $($healthResp.mode)" -ForegroundColor Cyan
-        Write-Host "JIGIT Saver:   $(if ($healthResp.jigit.active) { 'ACTIVE (Context Compression On)' } else { 'INACTIVE' })" -ForegroundColor Green
-        Write-Host "Latency:       $($sw.ElapsedMilliseconds) ms" -ForegroundColor Cyan
-
-        $capsuleDir = Join-Path $script:ArgonDir 'capsules'
-        $capsuleCount = if (Test-Path -LiteralPath $capsuleDir) { @(Get-ChildItem -LiteralPath $capsuleDir -Filter '*.json' -Recurse -File -ErrorAction SilentlyContinue).Count } else { 0 }
-        Write-Host "Memory:        $capsuleCount capsule(s) stored on disk" -ForegroundColor Cyan
-        Write-Host '-----------------------------------' -ForegroundColor Green
-
-        Write-TransportLog OK "SUCCESS: Jewish Tokenizer is operational and ready to save 60-90% prompt tokens on Antigravity requests."
-    }
-    catch {
-        Write-TransportLog ERROR "Tokenizer test failed: $($_.Exception.Message)"
-    }
-}
-
-function Clean-JewishTokenizerCapsules {
-    $capsuleDir = Join-Path $script:ArgonDir 'capsules'
-    if (-not (Test-Path -LiteralPath $capsuleDir)) {
-        Write-TransportLog INFO 'No capsules found.'
-        return
-    }
-    $files = @(Get-ChildItem -LiteralPath $capsuleDir -Filter '*.json' -Recurse -ErrorAction SilentlyContinue)
-    if ($files.Count -eq 0) {
-        Write-TransportLog INFO 'No capsules found in memory.'
-        return
-    }
-    Write-Host "Found $($files.Count) JIGIT memory capsule(s) on disk across all chat sessions." -ForegroundColor Cyan
-    $confirm = Read-Host "Clean all $($files.Count) capsule file(s)? (y/N)"
-    if ($confirm -eq 'y' -or $confirm -eq 'Y') {
-        foreach ($f in $files) {
-            Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
-        }
-        $subdirs = @(Get-ChildItem -LiteralPath $capsuleDir -Directory -ErrorAction SilentlyContinue)
-        foreach ($d in $subdirs) {
-            Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        Write-TransportLog OK "Cleaned $($files.Count) capsule file(s)."
-    } else {
-        Write-TransportLog INFO 'Operation cancelled.'
-    }
-}
-
-Set-Alias -Name Test-ArgonPipeline -Value Test-JewishTokenizer -ErrorAction SilentlyContinue
-
-function Get-JewishTokenizerSavings {
-    $statsFile = Join-Path $script:ArgonDir 'logs\cumulative_stats.json'
-    $logFile = Join-Path $script:ArgonDir 'logs\compression.log'
-    $default = @{ SavedTokens = 0; SavedTokenStr = '0'; ReductionPct = '0%'; SavedPercentage = '0%' }
-
-    if (Test-Path -LiteralPath $statsFile) {
-        try {
-            $json = Get-Content -LiteralPath $statsFile -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
-            if ($json -and $json.totalSavedTokens) {
-                $savedTok = [int64]$json.totalSavedTokens
-                $pct = if ($json.overallReductionPct) { [string]$json.overallReductionPct } else { '0.0%' }
-                $tokStr = $savedTok.ToString('N0')
-                if ($savedTok -ge 1000000000) { $tokStr = ('{0:F2} B' -f ($savedTok / 1000000000)) }
-                elseif ($savedTok -ge 1000000) { $tokStr = ('{0:F2} M' -f ($savedTok / 1000000)) }
-                elseif ($savedTok -ge 1000) { $tokStr = ('{0:F1} k' -f ($savedTok / 1000)) }
-
-                return @{
-                    SavedTokens = $savedTok
-                    SavedTokenStr = $tokStr
-                    ReductionPct = $pct
-                    SavedPercentage = $pct
-                }
-            }
-        } catch {}
-    }
-
-    if (-not (Test-Path -LiteralPath $logFile)) { return $default }
-
-    try {
-        $nodeScript = @"
-const fs = require('fs');
-const file = '$($logFile.Replace('\', '\\'))';
-try {
-  const stats = fs.statSync(file);
-  const fd = fs.openSync(file, 'r');
-  const readBytes = Math.min(stats.size, 1048576);
-  const buf = Buffer.alloc(readBytes);
-  fs.readSync(fd, buf, 0, readBytes, stats.size - readBytes);
-  fs.closeSync(fd);
-  const lines = buf.toString('utf8').split('\n');
-  let savedTok = 0, orig = 0, savedCh = 0;
-  for (const l of lines) {
-    if (l.startsWith('JSON:')) {
-      try {
-        const d = JSON.parse(l.slice(5));
-        savedTok += d.savedTokens || 0;
-        orig += d.originalChars || 0;
-        savedCh += d.savedChars || 0;
-      } catch {}
-    }
-  }
-  const pct = orig > 0 ? ((savedCh / orig) * 100).toFixed(1) : '0';
-  let tokStr = savedTok.toLocaleString();
-  if (savedTok >= 1000000000) tokStr = (savedTok / 1000000000).toFixed(2) + ' B';
-  else if (savedTok >= 1000000) tokStr = (savedTok / 1000000).toFixed(2) + ' M';
-  else if (savedTok >= 1000) tokStr = (savedTok / 1000).toFixed(1) + ' k';
-  console.log(JSON.stringify({ savedTok, tokStr, pct: pct + '%' }));
-} catch (e) {
-  console.log(JSON.stringify({ savedTok: 0, tokStr: '0', pct: '0%' }));
-}
-"@
-        $nodeExe = Get-NodeExecutable
-        if ($nodeExe) {
-            $raw = & $nodeExe -e $nodeScript
-            if ($raw) {
-                $parsed = ConvertFrom-Json -InputObject $raw -ErrorAction SilentlyContinue
-                if ($parsed) {
-                    return @{
-                        SavedTokens = [int64]$parsed.savedTok
-                        SavedTokenStr = [string]$parsed.tokStr
-                        ReductionPct = [string]$parsed.pct
-                        SavedPercentage = [string]$parsed.pct
-                    }
-                }
-            }
-        }
-    } catch {
-        # Fallback to zero
-    }
-
-    return $default
-}
-
-function Show-JewishTokenizerMenu {
-    while ($true) {
-        Clear-Host
-        $status = Get-ArgonBridgeStatus
-        $statusLabel = if ($status.Listening) { "RUNNING (PID: $($status.Pid))" } else { 'STOPPED' }
-        $statusColor = if ($status.Listening) { 'Green' } else { 'Yellow' }
-
-        $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
-        $hasEnv = (-not [string]::IsNullOrWhiteSpace($routingEnv))
-
-        # Isolation: Routing is strictly coupled to live proxy status.
-        # If proxy is stopped but registry env lingered, auto-purge orphaned route.
-        if (-not $status.Listening -and $hasEnv -and (-not $isUnlockOnly)) {
-            [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'User')
-            [Environment]::SetEnvironmentVariable('ARGON_ENDPOINT', $null, 'Process')
-            Remove-ItemProperty -Path 'HKCU:\Environment' -Name 'ARGON_ENDPOINT' -ErrorAction SilentlyContinue
-            $hasEnv = $false
-        }
-
-        $isRouted = $status.Listening -and $hasEnv
-        $routingLabel = if ($isRouted) { "ENABLED (http://127.0.0.1:$script:ArgonListenPort)" } else { 'DISABLED (Direct to Google Cloud Code)' }
-        $routingColor = if ($isRouted) { 'Green' } else { 'DarkGray' }
-
-        $capsuleDir = Join-Path $script:ArgonDir 'capsules'
-        $capsuleCount = if (Test-Path -LiteralPath $capsuleDir) { @(Get-ChildItem -LiteralPath $capsuleDir -Filter '*.json' -Recurse -File -ErrorAction SilentlyContinue).Count } else { 0 }
-        $socksUri = Get-PlainSocksProxyUri
-        $transportRoute = if (-not [string]::IsNullOrWhiteSpace($socksUri)) { "Dedicated SOCKS5 (Direct upstream)" } elseif (Test-TransportListener -TimeoutMilliseconds 250) { "SOCKS5 (127.0.0.1:$script:ListenPort)" } else { 'Direct' }
-        $savings = Get-JewishTokenizerSavings
-
-        Write-Host '==================================================' -ForegroundColor Cyan
-        Write-Host '  Jewish Tokenizer (Antigravity Token Saver Proxy)' -ForegroundColor Cyan
-        Write-Host '  Developer Blog: https://t.me/iqsklad20          ' -ForegroundColor Magenta
-        Write-Host '==================================================' -ForegroundColor Cyan
-        Write-Host -NoNewline '  Tokenizer Proxy:    '
-        Write-Host $statusLabel -ForegroundColor $statusColor
-        Write-Host -NoNewline '  Antigravity Route:  '
-        Write-Host $routingLabel -ForegroundColor $routingColor
-        Write-Host '  Upstream Backend:   https://daily-cloudcode-pa.googleapis.com' -ForegroundColor White
-        Write-Host "  Upstream Tunnel:    $transportRoute" -ForegroundColor White
-        Write-Host '  Authorization:      100% Native IDE Credentials (Zero Google Cookies)' -ForegroundColor Green
-        Write-Host "  JIGIT Capsules:     $capsuleCount active capsule(s) stored on disk" -ForegroundColor Cyan
-        Write-Host "  Total Saved Tokens: $($savings.SavedTokenStr) tokens (-$($savings.ReductionPct))" -ForegroundColor Green
-        Write-Host "  Proxy Endpoint:     http://127.0.0.1:$script:ArgonListenPort" -ForegroundColor DarkGray
-        Write-Host ''
-        Write-Host '  1. Start & Activate Jewish Tokenizer (Launch Proxy + Apply IDE Route)'
-        Write-Host '  2. Start Proxy Only (Without Antigravity Routing / Standalone)'
-        Write-Host '  3. Stop & Deactivate Jewish Tokenizer (Revert Antigravity to Direct Cloud)'
-        Write-Host '  4. Toggle Antigravity Route Only (Enable / Disable Endpoint Hook)'
-        Write-Host '  5. Test Tokenizer Compression & Health Check'
-        Write-Host '  6. View / Clean JIGIT Memory Capsules'
-        Write-Host '  0. Return to main menu'
-        Write-Host ''
-
-        $sub = Read-Host 'Select 0-6'
-        try {
-            switch ($sub) {
-                '1' { Set-ModelUnlockerConfig -UnlockOnly $false | Out-Null; Start-ArgonBridge; Start-Sleep -Seconds 2; break }
-                '2' { Set-ModelUnlockerConfig -UnlockOnly $false | Out-Null; Start-ArgonBridge -NoRouting; Start-Sleep -Seconds 2; break }
-                '3' { Stop-ArgonBridge; Start-Sleep -Seconds 2; break }
-                '4' { Switch-AntigravityArgonRouting; Start-Sleep -Seconds 2; break }
-                '5' { Test-JewishTokenizer; Read-Host 'Press Enter to continue'; break }
-                '6' { Clean-JewishTokenizerCapsules; Read-Host 'Press Enter to continue'; break }
-                '0' { return }
-                default { Write-TransportLog WARN 'Enter 0 through 6.'; Start-Sleep -Seconds 2; continue }
-            }
-        }
-        catch {
-            Write-TransportLog ERROR $_.Exception.Message
-            Write-Host ''
-            Write-Host '  Press Enter to return to menu...' -ForegroundColor Yellow
-            [void][System.Console]::ReadLine()
-        }
-    }
-}
-
 function Show-ModelUnlockerMenu {
     while ($true) {
         Clear-Host
@@ -3287,36 +3068,35 @@ function Show-ModelUnlockerMenu {
 
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
         $hasEnv = (-not [string]::IsNullOrWhiteSpace($routingEnv))
-        $isUnlockOnly = Get-ModelUnlockerOnlyState
 
-        $isRouted = $status.Listening -and $hasEnv -and $isUnlockOnly
-        $routingLabel = if ($isRouted) { "ENABLED (http://127.0.0.1:$script:ArgonListenPort)" } else { 'DISABLED' }
+        $isRouted = $status.Listening -and $hasEnv
+        $routingLabel = if ($isRouted) { "ENABLED (http://127.0.0.1:$script:ArgonListenPort)" } else { 'DISABLED (Direct to Google Cloud Code)' }
         $routingColor = if ($isRouted) { 'Green' } else { 'DarkGray' }
 
         Write-Host '==================================================' -ForegroundColor Cyan
-        Write-Host '  Gemini 4 Model Unlocker (Native UI Activation)   ' -ForegroundColor Cyan
-        Write-Host '  Unlocks: Gemini 4 Hydrogen, Carbon, Argon        ' -ForegroundColor Magenta
+        Write-Host '  Antigravity Models & Gateway Proxy Manager      ' -ForegroundColor Cyan
+        Write-Host '  Frontier Models: Claude 4.6, Flash 3.8, GPT-OSS ' -ForegroundColor Magenta
         Write-Host '==================================================' -ForegroundColor Cyan
         Write-Host -NoNewline '  Gateway Proxy:     '
         Write-Host $statusLabel -ForegroundColor $statusColor
-        Write-Host -NoNewline '  Unlocker Route:    '
+        Write-Host -NoNewline '  Antigravity Route: '
         Write-Host $routingLabel -ForegroundColor $routingColor
-        Write-Host '  Mode:              Pure Model Unlocker (100% Raw Prompts, Zero Compression)' -ForegroundColor Green
+        Write-Host '  Mode:              Pure Pass-Through (Zero Compression, Raw Prompts)' -ForegroundColor Green
         Write-Host '  Upstream Backend:  https://daily-cloudcode-pa.googleapis.com' -ForegroundColor White
         Write-Host "  Proxy Endpoint:    http://127.0.0.1:$script:ArgonListenPort" -ForegroundColor DarkGray
         Write-Host ''
-        Write-Host '  1. Start & Activate Model Unlocker (Unlocks Gemini 4 in Antigravity UI)'
-        Write-Host '  2. Stop & Deactivate Model Unlocker (Revert to direct Cloud Code)'
+        Write-Host '  1. Start & Activate Gateway (Enables Claude 4.6, Flash 3.8 High, GPT-OSS in UI)'
+        Write-Host '  2. Stop & Deactivate Gateway (Revert to direct Cloud Code)'
         Write-Host '  0. Return to main menu'
         Write-Host ''
 
         $sub = Read-Host 'Select 0-2'
         try {
             switch ($sub) {
-                '1' { Enable-ModelUnlocker; Start-Sleep -Seconds 2; break }
-                '2' { Disable-ModelUnlocker; Start-Sleep -Seconds 2; break }
+                '1' { Enable-ModelUnlocker; break }
+                '2' { Disable-ModelUnlocker; break }
                 '0' { return }
-                default { Write-TransportLog WARN 'Enter 0, 1 or 2.'; Start-Sleep -Seconds 2; continue }
+                default { Write-TransportLog WARN 'Enter 0, 1 or 2.'; Start-Sleep -Milliseconds 500; continue }
             }
         }
         catch {
@@ -3327,13 +3107,6 @@ function Show-ModelUnlockerMenu {
         }
     }
 }
-
-Set-Alias -Name Show-ArgonMenu -Value Show-JewishTokenizerMenu -ErrorAction SilentlyContinue
-Set-Alias -Name Show-ArgonConnectionInfo -Value Show-JewishTokenizerMenu -ErrorAction SilentlyContinue
-Set-Alias -Name Start-JewishTokenizer -Value Start-ArgonBridge -ErrorAction SilentlyContinue
-Set-Alias -Name Stop-JewishTokenizer -Value Stop-ArgonBridge -ErrorAction SilentlyContinue
-Set-Alias -Name Set-JewishTokenizerRouting -Value Set-AntigravityArgonRouting -ErrorAction SilentlyContinue
-Set-Alias -Name Switch-JewishTokenizerRouting -Value Switch-AntigravityArgonRouting -ErrorAction SilentlyContinue
 
 function Show-Menu {
     while ($true) {
@@ -3345,10 +3118,8 @@ function Show-Menu {
         $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'ENABLED' } else { 'DISABLED' }
         $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
         $argonStatus = Get-ArgonBridgeStatus
-        $isUnlockOnly = Get-ModelUnlockerOnlyState
         $isArgonActive = $argonStatus.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
-        $tokenizerTag = if ($isArgonActive -and (-not $isUnlockOnly)) { '[ACTIVE]' } else { '[OFF]' }
-        $unlockerTag = if ($isArgonActive -and $isUnlockOnly) { '[ACTIVE]' } else { '[OFF]' }
+        $unlockerTag = if ($isArgonActive) { '[ACTIVE]' } else { '[OFF]' }
         $patchApplied = Test-AntigravityBinaryPatchApplied
         $binaryPatchTag = if ($patchApplied) { '[APPLIED]' } else { '[NOT APPLIED]' }
 
@@ -3360,15 +3131,14 @@ function Show-Menu {
         Write-Host "  5. Toggle YouTube routing [Status: $youtubeAction]"
         Write-Host ''
         Write-Host '  --- [ 2. ANTIGRAVITY & MODELS ] -----------------------------' -ForegroundColor Magenta
-        Write-Host "  6. Unlock Gemini 4 models (Hydrogen, Carbon, Argon)        $unlockerTag"
-        Write-Host "  7. Jewish Tokenizer (context compression & token savings)    $tokenizerTag"
-        Write-Host "  8. Binary ineligible patch (regional bypass)                $binaryPatchTag"
+        Write-Host "  6. Antigravity Models & Gateway (Claude 4.6, Flash 3.8, GPT-OSS)  $unlockerTag"
+        Write-Host "  7. Binary ineligible patch (regional bypass)                       $binaryPatchTag"
         Write-Host ''
         Write-Host '  --- [ 3. SYSTEM ] -------------------------------------------' -ForegroundColor DarkGray
-        Write-Host '  9. Check for geminUp updates'
+        Write-Host '  8. Check for geminUp updates'
         Write-Host '  0. Exit'
         Write-Host ''
-        $selection = Read-Host 'Select option (0-9)'
+        $selection = Read-Host 'Select option (0-8)'
         try {
             switch ($selection) {
                 '1' {
@@ -3412,9 +3182,8 @@ function Show-Menu {
                 }
                 '4' { Disable-Transport; break }
                 '5' { Switch-YouTubeRouting; break }
-                { $_ -in '6', '10', 'unlocker' } { Show-ModelUnlockerMenu; break }
-                { $_ -in '7', 'tokenizer' } { Show-JewishTokenizerMenu; break }
-                '8' {
+                { $_ -in '6', '10', 'unlocker', 'models', 'gateway' } { Show-ModelUnlockerMenu; break }
+                { $_ -in '7', '8', 'patch' } {
                     if ($patchApplied) {
                         Write-Host ''
                         Write-Host 'Ineligible binary patch is already applied to Antigravity binaries.' -ForegroundColor Green
@@ -3430,12 +3199,12 @@ function Show-Menu {
                     } else {
                         Invoke-AntigravityBinaryPatch -Direction Apply | Out-Null
                     }
-                    Start-Sleep -Seconds 2
+                    $script:CachedPatchApplied = $null
                     break
                 }
-                '9' { Update-AndRefreshTransport; break }
+                { $_ -in '8', '9', 'update' } { Update-AndRefreshTransport; break }
                 { $_ -in '0', 'q', 'exit' } { return }
-                default { Write-TransportLog WARN 'Enter a number between 0 and 9.'; Start-Sleep -Seconds 2; continue }
+                default { Write-TransportLog WARN 'Enter a valid menu option.'; Start-Sleep -Milliseconds 500; continue }
             }
         }
         catch {
@@ -3498,8 +3267,8 @@ try {
         'antigravity-rollback' {
             Invoke-AntigravityBinaryPatch -Direction Rollback | Out-Null
         }
-        { $_ -in @('jewish-tokenizer', 'argon', 'argon-menu', 'tokenizer-menu') } {
-            Show-JewishTokenizerMenu
+        { $_ -in @('jewish-tokenizer', 'argon', 'argon-menu', 'tokenizer-menu', 'models', 'gateway') } {
+            Show-ModelUnlockerMenu
         }
         { $_ -in @('tokenizer-enable', 'argon-enable-routing', 'tokenizer-route') } {
             Set-AntigravityArgonRouting -Enabled

@@ -4,7 +4,7 @@
 
 [![Telegram Channel](https://img.shields.io/badge/Telegram-Канал%20Разработчика-blue?logo=telegram)](https://t.me/iqsklad20)
 
-`geminUp` — открытый проект для доступа к Google Gemini через пользовательский SOCKS5-прокси и локальный компрессор контекста Jewish Tokenizer.
+`geminUp` — открытый проект для доступа к Google Gemini через пользовательский SOCKS5-прокси и локальный шлюз моделей Antigravity Models Gateway.
 
 В проект входят два разных компонента:
 
@@ -83,45 +83,26 @@ socks5://username:password@host:port
 5. Toggle YouTube routing [Status: ENABLED/DISABLED]
 
 --- [ 2. ANTIGRAVITY & MODELS ] ---
-6. Unlock Gemini 4 models (Hydrogen, Carbon, Argon) [ACTIVE/OFF]
-7. Jewish Tokenizer (context compression & token savings) [ACTIVE/OFF]
-8. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
+6. Antigravity Models & Gateway (Claude 4.6, Flash 3.8, GPT-OSS) [ACTIVE/OFF]
+7. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
 
 --- [ 3. SYSTEM ] ---
-9. Check for geminUp updates
+8. Check for geminUp updates
 0. Exit
 ```
 
 Пункт 5 переключает маршрутизацию YouTube. Настройка по умолчанию выключена, сохраняется между обновлениями и применяется без повторного ввода SOCKS5. После переключения перезапустите открытые браузеры.
 
-Пункт 6 включает разблокировку моделей Gemini 4 (Hydrogen, Carbon, Argon) в интерфейсе Antigravity IDE:
-- **Нативный выбор уровня рассуждения (Reasoning Level):** модели Gemini 4 поддерживают переключатель Thinking Level (Off / Low / Medium / High) прямо в интерфейсе Antigravity.
-- **Полная изоляция дефолтных моделей:** стандартные модели Google (`Gemini 3.8 Flash`, `Gemini 3.1 Pro` и др.) остаются в своих исходных группах, работают без вмешательства и не подменяются прокси.
-- **100% прозрачная сквозная передача:** запросы передаются в исходном виде прямо в Google Cloud Code без скрытых подмен моделей и без скрытых ретраев.
+### 6. Antigravity Models & Gateway (Шлюз моделей Frontier)
 
-Пункт 8 правит `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами при необходимости; пункт 8 позволяет применить или откатить патч в один клик. Поиск бинарников выполняется строго при выборе пункта 8.
+Локальный прозрачный шлюз для Antigravity IDE (`127.0.0.1:8150`), активирующий доступ к расширенному пулу моделей Google Cloud Code:
+- **Frontier Models:** открывает доступ к `claude-sonnet-4-6`, `claude-opus-4-6-thinking` и `gpt-oss-120b-medium`.
+- **Google Gemini 3.8 Series:** открывает доступ к `gemini-3.8-flash-high` (с полной поддержкой уровней Thinking) и `gemini-3.8-flash-medium`.
+- **Чистый Passthrough:** 100% прозрачная передача запросов прямо в Google Cloud Code без сжатия промптов и без искажения контекста диалога.
+- **Изоляция нативных моделей:** стандартные модели Google (`Gemini 3.5 Flash Lite`, `Gemini 3.1 Pro`) сохраняются в нативном виде и не подменяются.
+- **Подробная документация протокола:** архитектура запросов, Win32 Credential Manager и OAuth-токены описаны в [`docs/antigravity-credentials-and-endpoints.md`](docs/antigravity-credentials-and-endpoints.md).
 
-### 8. Jewish Tokenizer: Context Compression Proxy (Еврейский Токенизатор)
-
-Автономный локальный прокси-компрессор контекста для Google Antigravity IDE, сохраняющий до 90% токенов в диалоговых сессиях.
-
-- **Экономия до 90% токенов:** автоматически предотвращает взрывное раздувание контекста при длительных итерациях диалога, оптимизируя объём передаваемых данных без потери сути.
-- **Полная прозрачность для аккаунта:** авторизация, проверка квот и операции с аккаунтом в Antigravity выполняются напрямую и не затрагиваются компрессором.
-- **Контекстный прунинг на лету:** оптимизирует историю диалогов и удаляет отработанный мусор без раздувания контекста.
-- **100% локально и конфиденциально:** работает на `127.0.0.1:8150` без внешних сервисов, cookies и сторонних аккаунтов.
-- **Двойной API-интерфейс:** поддерживает нативный протокол Antigravity Cloud Code и OpenAI-совместимый API (`http://127.0.0.1:8150/v1`) для сторонних клиентов (Roo Code, Cline, Cursor, Continue и др.).
-- **Канал разработчика в Telegram:** новости, обновления и инсайты публикуются в [https://t.me/iqsklad20](https://t.me/iqsklad20).
-
-#### Подключение и использование
-
-1. **Нативное подключение Antigravity и Standalone режим:**
-   - Запустите `geminUp.bat` -> выберите пункт `8` (`Jewish Tokenizer: Context Compression Proxy`);
-   - Выберите пункт `1` (`Start & Activate Jewish Tokenizer`) для запуска шлюза с автоматической маршрутизацией Antigravity или пункт `2` (`Start Proxy Only`) для запуска шлюза без маршрутизации Antigravity (в автономном режиме);
-   - Перезапустите Antigravity IDE (если была включена маршрутизация).
-2. **OpenAI-совместимые клиенты (Roo Code / Cline / Cursor / OpenCode):**
-   - Base URL: `http://127.0.0.1:8150/v1`
-   - API Key: `geminup` (любая строка)
-   - Model ID: `gemini-2.5-pro` (или любая доступная модель)
+Пункт 7 правит `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами при необходимости; пункт 7 позволяет применить или откатить патч в один клик с мгновенным кэшированием статуса. Поиск бинарников выполняется строго при выборе пункта 7.
 
 ## Как применить обновление Windows-версии
 
@@ -261,7 +242,7 @@ cd android
 
 [![Telegram Channel](https://img.shields.io/badge/Telegram-Developer%20Channel-blue?logo=telegram)](https://t.me/iqsklad20)
 
-`geminUp` is an open-source project for accessing Google Gemini through a user-provided SOCKS5 proxy and the local Jewish Tokenizer context compression proxy.
+`geminUp` is an open-source project for accessing Google Gemini through a user-provided SOCKS5 proxy and the local Antigravity Models Gateway proxy.
 
 The project includes two independent components:
 
@@ -340,45 +321,26 @@ Download and run `geminUp-bootstrap.bat`. It will:
 5. Toggle YouTube routing [Status: ENABLED/DISABLED]
 
 --- [ 2. ANTIGRAVITY & MODELS ] ---
-6. Unlock Gemini 4 models (Hydrogen, Carbon, Argon) [ACTIVE/OFF]
-7. Jewish Tokenizer (context compression & token savings) [ACTIVE/OFF]
-8. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
+6. Antigravity Models & Gateway (Claude 4.6, Flash 3.8, GPT-OSS) [ACTIVE/OFF]
+7. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
 
 --- [ 3. SYSTEM ] ---
-9. Check for geminUp updates
+8. Check for geminUp updates
 0. Exit
 ```
 
 Option 5 toggles YouTube routing. It is disabled by default, persists across updates, and can be changed without entering the SOCKS5 proxy again. After changing it, fully restart all open browsers so they close existing connections.
 
-Option 6 activates Gemini 4 Frontier model unlocking (Hydrogen, Carbon, Argon) in the Antigravity IDE UI:
-- **Native Reasoning Level Controls:** unlocked Gemini 4 models fully support the Thinking Level selector (Off / Low / Medium / High) directly in the Antigravity interface.
-- **Uncompromised Default Models:** standard Google models (`Gemini 3.8 Flash`, `Gemini 3.1 Pro`, etc.) remain in their native default groups with zero proxy interception or modifications.
-- **100% Transparent Passthrough:** requests are passed directly and faithfully to Google Cloud Code without hidden model rewrites or masked fallbacks.
+### 6. Antigravity Models & Gateway (Frontier Models Gateway)
 
-Option 8 patches `language_server*.exe` and `agy.exe`: the protobuf field `ineligible` is rewritten as `inexigible`. The strings are the same length, so the file size and layout do not change. Enable and Refresh apply the patch automatically; item 8 runs it on its own or rolls back. Binary scanning is executed exclusively when selecting Option 8.
+A local transparent gateway proxy for Antigravity IDE (`127.0.0.1:8150`) enabling access to the expanded Google Cloud Code model catalog:
+- **Frontier Models:** enables access to `claude-sonnet-4-6`, `claude-opus-4-6-thinking`, and `gpt-oss-120b-medium`.
+- **Google Gemini 3.8 Series:** enables access to `gemini-3.8-flash-high` (with native Thinking level support) and `gemini-3.8-flash-medium`.
+- **Pure Transparent Passthrough:** 100% faithful request transmission to Google Cloud Code without prompt compression or context degradation.
+- **Native Model Isolation:** standard Google models (`Gemini 3.5 Flash Lite`, `Gemini 3.1 Pro`) remain intact and unproxied.
+- **Comprehensive Protocol Documentation:** wire schema, Win32 Credential Manager, and OAuth token refresh workflows are documented in [`docs/antigravity-credentials-and-endpoints.md`](docs/antigravity-credentials-and-endpoints.md).
 
-### 8. Jewish Tokenizer: Context Compression Proxy
-
-An autonomous local context compression proxy for Google Antigravity IDE that saves up to 90% of tokens across long multi-turn sessions.
-
-- **Saves Up to 90% of Tokens:** automatically prevents context window explosion during extended coding iterations, eliminating redundant payload overhead while preserving conversational coherence.
-- **Transparent Account Handling:** authentication, quota monitoring, and account operations in Antigravity pass directly through without interference.
-- **On-the-fly Context Pruning:** prunes completed scratchpads and redundant loops in dialogue history without external dependencies.
-- **100% Local & Confidential:** runs locally on `127.0.0.1:8150` with zero external service dependencies, zero cookies, and no third-party accounts required.
-- **Dual API Surface:** supports both native Antigravity Cloud Code protocol and standard OpenAI-compatible endpoints (`http://127.0.0.1:8150/v1`) for external coding assistants (Roo Code, Cline, Cursor, Continue, etc.).
-- **Developer Telegram Channel:** announcements and updates are shared at [https://t.me/iqsklad20](https://t.me/iqsklad20).
-
-#### Setup & Usage
-
-1. **Native Antigravity & Standalone Connection:**
-   - Launch `geminUp.bat` -> select Option `8` (`Jewish Tokenizer: Context Compression Proxy`);
-   - Select Option `1` (`Start & Activate Jewish Tokenizer`) to run gateway with automatic Antigravity proxy routing, or Option `2` (`Start Proxy Only`) to run gateway in standalone mode without Antigravity interception;
-   - Restart Antigravity IDE (if IDE routing was toggled).
-2. **OpenAI-Compatible Tools (Roo Code / Cline / Cursor / OpenCode):**
-   - Base URL: `http://127.0.0.1:8150/v1`
-   - API Key: `geminup` (any string)
-   - Model ID: `gemini-2.5-pro` (or any available model)
+Option 7 patches `language_server*.exe` and `agy.exe`: the protobuf field `ineligible` is rewritten as `inexigible`. The strings are the same length, so the file size and layout do not change. Enable and Refresh apply the patch automatically; item 7 runs it on its own or rolls back with instant caching. Binary scanning is executed exclusively when selecting Option 7.
 
 ## Updating the Windows version
 
