@@ -1109,23 +1109,19 @@ function mapPayloadModelForUpstream(buf) {
     const target = hasReq ? json.request : json;
     const rawModel = String(json.model || target.model || '').toLowerCase().trim();
 
-    // Default models: MUST pass through to Google Cloud Code completely untouched!
+    // Default models: pass through completely untouched
     if (rawModel.startsWith('gemini-3.') || rawModel.startsWith('gemini-2.') || rawModel.startsWith('gemma-') || rawModel.startsWith('claude-')) {
       return { buffer: buf, originalModel: rawModel, mappedModel: rawModel };
     }
 
     let mappedEnum = null;
-    let fallbackModel = 'gemini-3.1-pro';
 
     if (rawModel.includes('hydrogen')) {
       mappedEnum = 'MODEL_PLACEHOLDER_M318';
-      fallbackModel = 'gemini-3.1-pro';
     } else if (rawModel.includes('carbon')) {
       mappedEnum = 'MODEL_PLACEHOLDER_M319';
-      fallbackModel = 'gemini-3.8-flash-medium';
     } else if (rawModel.includes('argon')) {
       mappedEnum = 'MODEL_PLACEHOLDER_M198';
-      fallbackModel = 'gemini-3.1-pro';
     }
 
     if (mappedEnum) {
@@ -1136,7 +1132,6 @@ function mapPayloadModelForUpstream(buf) {
         buffer: Buffer.from(JSON.stringify(json), 'utf8'),
         originalModel: rawModel,
         mappedModel: rawModel,
-        fallbackModel,
       };
     }
   } catch { }
@@ -1180,24 +1175,7 @@ async function forwardToGoogleCloudCode(req, res, reqBuffer, timeoutMs = 300000,
       };
 
       let aborted = false;
-      const upstreamReq = https.request(options, async (upstreamRes) => {
-        // Auto-failover on 404 for canary / gated models: fallback to supported tier without failing the turn
-        if (upstreamRes.statusCode === 404 && mappedInfo.fallbackModel && attempt <= 2) {
-          console.warn(`[geminUp Gateway] Upstream 404 on ${mappedInfo.originalModel}. Auto-failing over to ${mappedInfo.fallbackModel}...`);
-          try {
-            const json = JSON.parse(reqBuffer.toString('utf8'));
-            const hasReq = json.request && typeof json.request === 'object' && json.request !== null;
-            if (json.model) json.model = mappedInfo.fallbackModel;
-            if (hasReq && json.request.model) json.request.model = mappedInfo.fallbackModel;
-            activeBuffer = Buffer.from(JSON.stringify(json), 'utf8');
-            mappedInfo.originalModel = mappedInfo.fallbackModel;
-            delete mappedInfo.fallbackModel; // prevent infinite loop
-            upstreamRes.resume(); // discard 404 body
-            const retryOk = await tryForward();
-            return resolve(retryOk);
-          } catch { }
-        }
-
+      const upstreamReq = https.request(options, (upstreamRes) => {
         const resHeaders = { ...upstreamRes.headers };
         delete resHeaders['connection'];
         delete resHeaders['keep-alive'];
