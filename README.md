@@ -82,27 +82,17 @@ socks5://username:password@host:port
 4. Stop proxy and disable autostart
 5. Toggle YouTube routing [Status: ENABLED/DISABLED]
 
---- [ 2. ANTIGRAVITY & MODELS ] ---
-6. Antigravity Models & Gateway (Claude 4.6, Flash 3.8, GPT-OSS) [ACTIVE/OFF]
-7. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
+--- [ 2. ANTIGRAVITY ] ---
+6. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
 
 --- [ 3. SYSTEM ] ---
-8. Check for geminUp updates
+7. Check for geminUp updates
 0. Exit
 ```
 
 Пункт 5 переключает маршрутизацию YouTube. Настройка по умолчанию выключена, сохраняется между обновлениями и применяется без повторного ввода SOCKS5. После переключения перезапустите открытые браузеры.
 
-### 6. Antigravity Models & Gateway (Шлюз моделей Frontier)
-
-Локальный прозрачный шлюз для Antigravity IDE (`127.0.0.1:8150`), активирующий доступ к расширенному пулу моделей Google Cloud Code:
-- **Frontier Models:** открывает доступ к `claude-sonnet-4-6`, `claude-opus-4-6-thinking` и `gpt-oss-120b-medium`.
-- **Google Gemini 3.8 Series:** открывает доступ к `gemini-3.8-flash-high` (с полной поддержкой уровней Thinking) и `gemini-3.8-flash-medium`.
-- **Чистый Passthrough:** 100% прозрачная передача запросов прямо в Google Cloud Code без сжатия промптов и без искажения контекста диалога.
-- **Изоляция нативных моделей:** стандартные модели Google (`Gemini 3.5 Flash Lite`, `Gemini 3.1 Pro`) сохраняются в нативном виде и не подменяются.
-- **Подробная документация протокола:** архитектура запросов, Win32 Credential Manager и OAuth-токены описаны в [`docs/antigravity-credentials-and-endpoints.md`](docs/antigravity-credentials-and-endpoints.md).
-
-Пункт 7 правит `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами при необходимости; пункт 7 позволяет применить или откатить патч в один клик с мгновенным кэшированием статуса. Поиск бинарников выполняется строго при выборе пункта 7.
+Пункт 6 правит `language_server*.exe` и `agy.exe`: поле protobuf `ineligible` заменяется на `inexigible`. Длина строки та же, размер и структура файла не меняются. Enable и Refresh применяют патч сами при необходимости; пункт 6 позволяет применить или откатить патч в один клик с мгновенным кэшированием статуса. Поиск бинарников выполняется строго при выборе пункта 6.
 
 ## Как применить обновление Windows-версии
 
@@ -111,10 +101,10 @@ socks5://username:password@host:port
 Для обновления:
 
 1. запусти `geminUp.bat` и подтверди UAC;
-2. выбери пункт `4. Download/apply latest update and restart`;
+2. выбери пункт `7. Check for geminUp updates`;
 3. полностью закрой и заново открой Antigravity и браузеры.
 
-Пункт 4 скачивает последний release ZIP и опубликованный SHA-256, проверяет архив и запрещает downgrade. Проверенные релизы хранятся в `%LOCALAPPDATA%\geminUp\releases`. Исходная папка, из которой запущен `geminUp.bat`, не перезаписывается.
+Пункт 7 скачивает последний release ZIP и опубликованный SHA-256, проверяет архив и запрещает downgrade. Проверенные релизы хранятся в `%LOCALAPPDATA%\geminUp\releases`. Исходная папка, из которой запущен `geminUp.bat`, не перезаписывается.
 
 После проверки обновления контроллер пересобирает EXE, перечитывает `transport/domains.txt` и, если включён YouTube, `transport/youtube-domains.txt`, переустанавливает задачу автозапуска, обновляет ярлыки Antigravity и перезапускает transport с уже сохранённой DPAPI-конфигурацией. Повторно вводить SOCKS5 не нужно. Если GitHub недоступен, checksum не совпал или архив повреждён, контроллер показывает предупреждение и выполняет пересборку из текущих локальных файлов.
 
@@ -320,27 +310,17 @@ Download and run `geminUp-bootstrap.bat`. It will:
 4. Stop proxy and disable autostart
 5. Toggle YouTube routing [Status: ENABLED/DISABLED]
 
---- [ 2. ANTIGRAVITY & MODELS ] ---
-6. Antigravity Models & Gateway (Claude 4.6, Flash 3.8, GPT-OSS) [ACTIVE/OFF]
-7. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
+--- [ 2. ANTIGRAVITY ] ---
+6. Binary ineligible patch (regional bypass) [APPLIED/NOT APPLIED]
 
 --- [ 3. SYSTEM ] ---
-8. Check for geminUp updates
+7. Check for geminUp updates
 0. Exit
 ```
 
 Option 5 toggles YouTube routing. It is disabled by default, persists across updates, and can be changed without entering the SOCKS5 proxy again. After changing it, fully restart all open browsers so they close existing connections.
 
-### 6. Antigravity Models & Gateway (Frontier Models Gateway)
-
-A local transparent gateway proxy for Antigravity IDE (`127.0.0.1:8150`) enabling access to the expanded Google Cloud Code model catalog:
-- **Frontier Models:** enables access to `claude-sonnet-4-6`, `claude-opus-4-6-thinking`, and `gpt-oss-120b-medium`.
-- **Google Gemini 3.8 Series:** enables access to `gemini-3.8-flash-high` (with native Thinking level support) and `gemini-3.8-flash-medium`.
-- **Pure Transparent Passthrough:** 100% faithful request transmission to Google Cloud Code without prompt compression or context degradation.
-- **Native Model Isolation:** standard Google models (`Gemini 3.5 Flash Lite`, `Gemini 3.1 Pro`) remain intact and unproxied.
-- **Comprehensive Protocol Documentation:** wire schema, Win32 Credential Manager, and OAuth token refresh workflows are documented in [`docs/antigravity-credentials-and-endpoints.md`](docs/antigravity-credentials-and-endpoints.md).
-
-Option 7 patches `language_server*.exe` and `agy.exe`: the protobuf field `ineligible` is rewritten as `inexigible`. The strings are the same length, so the file size and layout do not change. Enable and Refresh apply the patch automatically; item 7 runs it on its own or rolls back with instant caching. Binary scanning is executed exclusively when selecting Option 7.
+Option 6 patches `language_server*.exe` and `agy.exe`: the protobuf field `ineligible` is rewritten as `inexigible`. The strings are the same length, so the file size and layout do not change. Enable and Refresh apply the patch automatically; item 6 runs it on its own or rolls back with instant caching. Binary scanning is executed exclusively when selecting Option 6.
 
 ## Updating the Windows version
 
@@ -349,10 +329,10 @@ Downloading and replacing the files is not sufficient. The active transport runs
 To update:
 
 1. run `geminUp.bat` and approve the UAC prompt;
-2. select `4. Download/apply latest update and restart`;
+2. select `7. Check for geminUp updates`;
 3. completely close and reopen Antigravity and all browsers.
 
-Option 4 downloads the latest release ZIP and its published SHA-256, verifies the archive, and prevents downgrades. Verified releases are stored in `%LOCALAPPDATA%\geminUp\releases`. The source directory from which `geminUp.bat` was launched is never overwritten.
+Option 7 downloads the latest release ZIP and its published SHA-256, verifies the archive, and prevents downgrades. Verified releases are stored in `%LOCALAPPDATA%\geminUp\releases`. The source directory from which `geminUp.bat` was launched is never overwritten.
 
 After verification, the controller rebuilds the executable, reloads `transport/domains.txt` and, if YouTube routing is enabled, `transport/youtube-domains.txt`, reinstalls the startup task, updates the Antigravity shortcuts, and restarts the transport with the saved DPAPI-protected configuration. The SOCKS5 proxy does not need to be entered again. If GitHub is unavailable, the checksum does not match, or the archive is corrupt, the controller shows a warning and rebuilds from the current local files.
 

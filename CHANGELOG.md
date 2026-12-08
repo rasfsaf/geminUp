@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.0.11] - 2026-12-08
+
+### RU (Русский)
+
+#### Режим Web-only, обновление патча Antigravity 2.31+ и очистка CLI
+- **Режим Web-only (только сайты Google):** Добавлен отдельный режим маршрутизации исключительно для веб-доменов Google (и опционально YouTube) с полной изоляцией Antigravity от прокси.
+- **Поддержка Antigravity 2.31+ (`app.asar`):** Обновлён патч эндпоинтов для совместимости с новой структурой `lsDefaults` в Antigravity 2.31+.
+- **Оптимизация и перевод CLI:** Интерфейс меню `geminUp.ps1` переведён на английский язык, ускорено сканирование бинарников, убрана секция токенизатора и зависимости MCP, из главного меню удалён пункт `Antigravity Models & Gateway`.
+- **Исправление строгих проверок и тестов:** Устранена ошибка переменной в StrictMode, исправлена маршрутизация пунктов меню (`6` — бинарный патч, `7` — проверка обновлений) и обновлён `Test-GeminUpUpdate.ps1`.
+
+### EN (English)
+
+#### Web-Only Mode, Antigravity 2.31+ Patch Update & CLI Cleanup
+- **Web-Only Routing Mode:** Added a dedicated routing mode for Google web domains (with optional YouTube support) that keeps Antigravity completely unproxied.
+- **Antigravity 2.31+ Support (`app.asar`):** Updated endpoint patching for compatibility with `lsDefaults` in Antigravity 2.31+.
+- **CLI Translation & Streamlining:** Translated `geminUp.ps1` CLI menus to English, accelerated binary scanning, removed the tokenizer and MCP dependencies, and removed the `Antigravity Models & Gateway` option from the main menu.
+- **StrictMode & Test Fixes:** Fixed a StrictMode variable error, aligned menu option routing (`6` for binary ineligible patch, `7` for geminUp updates), and updated `Test-GeminUpUpdate.ps1`.
+
+---
+
 ## [2.0.10] - 2026-10-26
 
 ### RU (Русский)

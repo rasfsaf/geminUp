@@ -3167,10 +3167,6 @@ function Show-Menu {
         
         $state = Read-JsonFile -Path $script:StatePath
         $youtubeAction = if (Test-YouTubeRoutingEnabled -State $state) { 'ENABLED' } else { 'DISABLED' }
-        $routingEnv = [Environment]::GetEnvironmentVariable('ARGON_ENDPOINT', 'User')
-        $argonStatus = Get-ArgonBridgeStatus
-        $isArgonActive = $argonStatus.Listening -and (-not [string]::IsNullOrWhiteSpace($routingEnv))
-        $unlockerTag = if ($isArgonActive) { '[ACTIVE]' } else { '[OFF]' }
         $patchApplied = Test-AntigravityBinaryPatchApplied
         $binaryPatchTag = if ($patchApplied) { '[APPLIED]' } else { '[NOT APPLIED]' }
 
@@ -3181,15 +3177,14 @@ function Show-Menu {
         Write-Host '  4. Stop proxy and disable autostart                          '
         Write-Host "  5. Toggle YouTube routing [Status: $youtubeAction]"
         Write-Host ''
-        Write-Host '  --- [ 2. ANTIGRAVITY & MODELS ] -----------------------------' -ForegroundColor Magenta
-        Write-Host "  6. Antigravity Models & Gateway (Claude 4.6, Flash 3.8, GPT-OSS)  $unlockerTag"
-        Write-Host "  7. Binary ineligible patch (regional bypass)                       $binaryPatchTag"
+        Write-Host '  --- [ 2. ANTIGRAVITY ] --------------------------------------' -ForegroundColor Magenta
+        Write-Host "  6. Binary ineligible patch (regional bypass)                       $binaryPatchTag"
         Write-Host ''
         Write-Host '  --- [ 3. SYSTEM ] -------------------------------------------' -ForegroundColor DarkGray
-        Write-Host '  8. Check for geminUp updates'
+        Write-Host '  7. Check for geminUp updates'
         Write-Host '  0. Exit'
         Write-Host ''
-        $selection = Read-Host 'Select option (0-8)'
+        $selection = Read-Host 'Select option (0-7)'
         try {
             switch ($selection) {
                 '1' {
@@ -3233,8 +3228,7 @@ function Show-Menu {
                 }
                 '4' { Disable-Transport; break }
                 '5' { Switch-YouTubeRouting; break }
-                { $_ -in '6', '10', 'unlocker', 'models', 'gateway' } { Show-ModelUnlockerMenu; break }
-                { $_ -in '7', '8', 'patch' } {
+                { $_ -in '6', 'patch' } {
                     if ($patchApplied) {
                         Write-Host ''
                         Write-Host 'Ineligible binary patch is already applied to Antigravity binaries.' -ForegroundColor Green
@@ -3253,7 +3247,7 @@ function Show-Menu {
                     $script:CachedPatchApplied = $null
                     break
                 }
-                { $_ -in '8', '9', 'update' } { Update-AndRefreshTransport; break }
+                { $_ -in '7', 'update' } { Update-AndRefreshTransport; break }
                 { $_ -in '0', 'q', 'exit' } { return }
                 default { Write-TransportLog WARN 'Enter a valid menu option.'; Start-Sleep -Milliseconds 500; continue }
             }

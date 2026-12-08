@@ -49,8 +49,8 @@ try {
     Import-Module -Name $modulePath -Force
 
     $controllerText = Get-Content -LiteralPath $controllerPath -Raw -Encoding UTF8
-    Assert-True ($controllerText -match "'4'\s*\{\s*Update-AndRefreshTransport") `
-        'Menu option 4 does not invoke the automatic updater.'
+    Assert-True ($controllerText -match '\{\s*\$_ -in ''7'', ''update''\s*\}\s*\{\s*Update-AndRefreshTransport') `
+        'Menu option 7 does not invoke the automatic updater.'
     Assert-True ($controllerText -match '(?s)catch\s*\{.{0,800}GitHub update was not applied:.{0,800}Refresh-Transport') `
         'Automatic updater does not fall back to a local refresh after download failure.'
 
